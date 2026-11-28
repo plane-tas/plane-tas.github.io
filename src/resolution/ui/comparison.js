@@ -157,13 +157,14 @@ export function installResolutionComparison(ctx){
   };
   // Instrument of a result (shown in the table): the preset name without the
   // site after @, with the setting when the instrument has several.
-  // Inst. column: the name, the setting (when the instrument has several) and
-  // the Sense, one per line, e.g. VERITAS / 4-circle / +-+.
+  // Inst. column: the name, the setting (when the instrument has several),
+  // the Sense and the approximation, one per line, e.g.
+  // VERITAS / 4-circle / +-+ / Cooper-Nathans.
   const instrumentLines=sense=>{
     const sel=$('instrument'), t=$('instrumentType');
     const name=(sel?.selectedOptions?.[0]?.text||sel?.value||'').replace(/\s*@.*$/,'');
     const type=t && t.options.length>1 ? (t.selectedOptions?.[0]?.text||t.value) : '';
-    return [name,type,sense].filter(Boolean).join('\n');
+    return [name,type,sense,$('method')?.value||''].filter(Boolean).join('\n');
   };
   const currentInstrumentName=()=>{ const sel=$('instrument'); const t=$('instrumentType'); return `${(sel?.selectedOptions?.[0]?.text||sel?.value||'').replace(/\s*@.*$/,'')}${t && t.options.length>1 ? ` (${t.selectedOptions?.[0]?.text||t.value})` : ''}`; };
   const conditionDetail=entry=>{
