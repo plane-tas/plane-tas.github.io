@@ -77,6 +77,10 @@ function buildResolutionLattice(){
   // scattering-plane handedness used by W, UB, TAS geometry and resolution.
   lc.sv3=inferOutOfPlaneHKL(rl,lc.sv1,lc.sv2);
   $('Wauto').textContent=`auto: (${formatAutoHKL(lc.sv3)})`;
+  // Blank sample directions: the surface normal of the cuboid is U, the
+  // cylinder axis is W (shown as the placeholders).
+  ['Nh','Nk','Nl'].forEach((id,i)=>{ const el=$(`sample${id}`); if(el) el.placeholder=formatAutoHKL([lc.sv1[i]]); });
+  ['Ah','Ak','Al'].forEach((id,i)=>{ const el=$(`sample${id}`); if(el) el.placeholder=formatAutoHKL([lc.sv3[i]]); });
   return {lc,rl};
 }
 function updateAutoW(){try{buildResolutionLattice();}catch(_e){if($('Wauto'))$('Wauto').textContent='auto: unavailable';}}
@@ -88,6 +92,11 @@ function flipScatteringPlaneUV(){
   idsV.forEach((id,i)=>{$(id).value=u[i];});
   updateAutoW();
   scheduleRecalc();
+}
+function sampleDirection(tag){
+  const ids=['h','k','l'].map(c=>`sample${tag}${c}`);
+  if(ids.every(id=>String($(id)?.value??'').trim()==='')) return null;
+  return ids.map(id=>num(id));
 }
 function collectResolutionBase(){
   const {lc,rl}=buildResolutionLattice(), em=$('energyMode').value,E=num('energy');
@@ -108,7 +117,11 @@ function collectResolutionBase(){
     beam_width:cm('srcWcm'),beam_height:cm('srcHcm'),beam_shape:$('sourceShape')?.value==='circle'?'circle':'rectangle',
     mono_width:cm('monoWcm'),mono_height:cm('monoHcm'),mono_thickness:cm('monoTcm'),
     sample_shape:$('sampleShape')?.value==='cylinder'?'cylinder':'box',
+    // Cuboid: width, height, thickness (along "Thickness ∥"); cylinder:
+    // diameter, length (along "Length ∥").  Directions as H K L (all blank: U
+    // for the surface normal, W for the cylinder axis).
     sample_u:cm('sampleUcm'),sample_v:cm('sampleVcm'),sample_diameter:cm('sampleDcm'),sample_height:cm('sampleHcm'),
+    sample_normal:sampleDirection('N'),sample_axis:sampleDirection('A'),
     ana_width:cm('anaWcm'),ana_height:cm('anaHcm'),ana_thickness:cm('anaTcm'),
     det_width:cm('detWcm'),det_height:cm('detHcm'),det_shape:$('detectorShape')?.value==='rectangle'?'rectangle':'cylinder'};
   if(currentInstrument()?.instrument_type==='diffractometer'){

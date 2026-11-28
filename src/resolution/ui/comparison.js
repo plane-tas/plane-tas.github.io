@@ -7,7 +7,7 @@ import {downloadBlob, downloadText} from '../../core/download.js';
 //
 // In Mode = single, the result is shown here only: the kept results and the
 // current one (last calculated) in a table (Show: condition = instrument,
-// point, monochromator / analyzer, collimations; resolution = widths;
+// point, monochromator / sample / analyzer, collimations; resolution = widths;
 // R matrix = the matrix in Q∥, Q⊥in, E, Q⊥out), beside the overlaid
 // ellipses, one colour per result, the current one in black (solid:
 // incoherent = projection, dashed: coherent = slice).  Mode = scan uses the
@@ -52,9 +52,10 @@ export function installResolutionComparison(ctx){
   const frameFor=(r,c)=>c==='lattice'&&r?.lattice ? r.lattice : c==='q'&&r?.qframe ? r.qframe : r;
   const keptSetting=()=>shared.keptResolutions.length ? {unit:shared.keptResolutions[0].unit,coords:shared.keptResolutions[0].coords} : null;
   const CURRENT_COLOR='#111';
-  // Condition of a result, in four compact columns:
+  // Condition of a result, in compact columns:
   //   point "(1,0,0)\nħω=0 meV"
   //   mono  "PG(002), Ei=4.8 meV\nH: 30′, flat (1)\nV: 30′, focusing (7)" (mosaic, blades), ana (same, with Ef)
+  //   sample "Cuboid W1×H2×T1 cm\nThickness ∥ (1 0 0)" / "Cylinder ⌀1×L2 cm\nLength ∥ (0 0 1)"
   //   col   "H: 40-999-244(R)-999,\nV: 120-120-120-120"
   // ((R): radial 3rd collimator, the value being its equivalent divergence;
   // SM(m): supermirror guide of m-value m).
@@ -68,6 +69,24 @@ export function installResolutionComparison(ctx){
   const senseText=()=>selectedTasSense();
   const crystalText=id=>{ const el=$(id); return el?.selectedOptions?.[0]?.text || el?.value || '?'; };
   const energyText=v=>{ const n=Number(v); return Number.isFinite(n) ? String(Number(n.toFixed(3))) : '?'; };
+  // Sample shape and the direction used (blank: U for the cuboid thickness,
+  // W for the cylinder length), e.g. "Cuboid W1×H2×T1 cm\nThickness ∥ (1 0 0)".
+  const hklText=v=>`(${v.map(x=>{ const n=Number(x); return Number.isFinite(n) ? String(Number(n.toPrecision(6))) : '?'; }).join(' ')})`;
+  const sampleInfo=entry=>{
+    const raw=id=>String($(id)?.value??'').trim();
+    const cyl=$('sampleShape')?.value==='cylinder';
+    const tag=cyl ? 'A' : 'N', ids=['h','k','l'].map(c=>`sample${tag}${c}`);
+    const blank=ids.every(id=>raw(id)==='');
+    const lc=entry?.lc;
+    const dir=blank ? (cyl ? lc?.sv3 : lc?.sv1) : ids.map(id=>raw(id)===''?0:Number(raw(id)));
+    return {cyl,blank,dir:Array.isArray(dir) ? dir : null,size:id=>raw(id)||'blank'};
+  };
+  const sampleCell=entry=>{
+    const s=sampleInfo(entry), d=s.dir ? hklText(s.dir) : '?';
+    return s.cyl
+      ? `Cylinder ⌀${s.size('sampleDcm')}×L${s.size('sampleHcm')} cm\nLength ∥ ${d}`
+      : `Cuboid W${s.size('sampleVcm')}×H${s.size('sampleHcm')}×T${s.size('sampleUcm')} cm\nThickness ∥ ${d}`;
+  };
   const currentCondition=(entry)=>{
     const value=id=>{ const raw=String($(id)?.value??'').trim(); return raw==='' ? 'blank' : raw; };
     const sm=$('gm1')?.checked ? `SM(${value('div1m')})` : null;
@@ -82,6 +101,7 @@ export function installResolutionComparison(ctx){
       point:`(${f(calc.h)},${f(calc.k)},${f(calc.l)})\nħω=0 meV`,
       // (Cooper-Nathans: the mosaics only, no focusing.)
       mono:`${crystalText('monoCrystal')}, Ei=${energyText(en.Ei)} meV\nH: ${value('mosMonoH')}′\nV: ${value('mosMonoV')}′`,
+      sample:sampleCell(entry),
       ana:'—',
       col:`H: ${[sm||value('div1h'),value('div2h'),value('div3h')].join('-')}\nV: ${[sm||value('div1v'),value('div2v'),value('div3v')].join('-')}`
     };
@@ -89,6 +109,7 @@ export function installResolutionComparison(ctx){
       inst:instrumentLines(senseText()),
       point:`(${f(calc.h)},${f(calc.k)},${f(calc.l)})\nħω=${f(calc.hw)} meV`,
       mono:`${crystalText('monoCrystal')}, Ei=${energyText(en.Ei)} meV\nH: ${focusText('monoHF','monoHB','mosMonoH')}\nV: ${focusText('monoVF','monoVB','mosMonoV')}`,
+      sample:sampleCell(entry),
       ana:`${crystalText('anaCrystal')}, Ef=${energyText(en.Ef)} meV\nH: ${focusText('anaHF','anaHB','mosAnaH')}\nV: ${focusText('anaVF','anaVB','mosAnaV')}`,
       col:`H: ${[sm||value('div1h'),value('div2h'),c3,value('div4h')].join('-')}\nV: ${[sm||value('div1v'),value('div2v'),value('div3v'),value('div4v')].join('-')}`
     };
@@ -96,12 +117,29 @@ export function installResolutionComparison(ctx){
   // The same condition, one value per field (Save CSV).
   const conditionFields=entry=>{
     const raw=id=>{ const v=String($(id)?.value??'').trim(); return v==='' ? 'blank' : v; };
+    // Everything else the calculation uses (Save CSV only): lattice, U, V,
+    // distances, sizes and shapes, sample, crystal d-spacings.
+    const s=sampleInfo(entry), lc=entry?.lc;
+    const extra={
+      lattice:['a','b','c','alpha','beta','gamma'].map(raw),
+      U:lc?.sv1 ? hklText(lc.sv1) : '', V:lc?.sv2 ? hklText(lc.sv2) : '',
+      L:['L0','L1','L2','L3'].map(raw), L4:raw('sampleDetectorDistance'),
+      source:[$('sourceShape')?.value||'',raw('srcWcm'),raw('srcHcm')],
+      monoSize:[raw('monoWcm'),raw('monoHcm'),raw('monoTcm')], anaSize:[raw('anaWcm'),raw('anaHcm'),raw('anaTcm')],
+      det:[$('detectorShape')?.value||'',raw('detWcm'),raw('detHcm')],
+      sample:{shape:s.cyl ? 'cylinder' : 'cuboid',
+        W:s.cyl ? '' : raw('sampleVcm'), H:s.cyl ? '' : raw('sampleHcm'), T:s.cyl ? '' : raw('sampleUcm'),
+        D:s.cyl ? raw('sampleDcm') : '', L:s.cyl ? raw('sampleHcm') : '',
+        dir:s.dir ? hklText(s.dir) : '', dirBlank:s.blank, mosaic:[raw('mosSamH'),raw('mosSamV')]},
+      d:[raw('dMono'),raw('dAna')]
+    };
     const focus=(check,blades,mosaic)=>({mosaic:raw(mosaic),focus:$(check)?.checked ? 'focusing' : 'flat',blades:raw(blades)});
     const sm=$('gm1')?.checked ? `SM(${raw('div1m')})` : null;
     const c3=entry?.result?.collimation3?.radial
       ? `${Number.isFinite(entry.result.collimation3.fwhmArcmin) ? Math.round(entry.result.collimation3.fwhmArcmin) : '?'}(R)` : raw('div3h');
     const en=entry?.result?.energies||{};
     if(entry?.result?.diffraction && !entry.result.analyzer) return {
+      ...extra,
       instrument:currentInstrumentName(), sense:senseText().slice(0,2), approximation:$('method')?.value||'',
       h:entry.calc.h, k:entry.calc.k, l:entry.calc.l, hw:0, Ei:en.Ei, Ef:en.Ef,
       mono:{crystal:crystalText('monoCrystal'),H:focus('monoHF','monoHB','mosMonoH'),V:focus('monoVF','monoVB','mosMonoV')},
@@ -109,6 +147,7 @@ export function installResolutionComparison(ctx){
       colH:[sm||raw('div1h'),raw('div2h'),raw('div3h'),''], colV:[sm||raw('div1v'),raw('div2v'),raw('div3v'),'']
     };
     return {
+      ...extra,
       instrument:currentInstrumentName(), sense:senseText(), approximation:$('method')?.value||'',
       h:entry.calc.h, k:entry.calc.k, l:entry.calc.l, hw:entry.calc.hw, Ei:en.Ei, Ef:en.Ef,
       mono:{crystal:crystalText('monoCrystal'),H:focus('monoHF','monoHB','mosMonoH'),V:focus('monoVF','monoVB','mosMonoV')},
@@ -379,7 +418,7 @@ export function installResolutionComparison(ctx){
     // resolution / condition / R matrix as chosen in Show.
     // Diffractometer: no δħω column.
     const noEnergy=!!fn.resolutionIsDiffraction?.();
-    const nPos=show.position ? 1 : 0, nCond=show.condition ? 4 : 0, nRes=show.widths ? (noEnergy ? 3 : 4) : 0, nFwhm=show.fwhm ? 1 : 0, nMat=show.matrix ? 1 : 0, nData=nCond+nRes+nFwhm+nMat;
+    const nPos=show.position ? 1 : 0, nCond=show.condition ? 5 : 0, nRes=show.widths ? (noEnergy ? 3 : 4) : 0, nFwhm=show.fwhm ? 1 : 0, nMat=show.matrix ? 1 : 0, nData=nCond+nRes+nFwhm+nMat;
     // Columns after the button and colour, for Save figure: [group, label, monospace].
     tableColumns=nPos ? [['','position',false]] : [];
     {
@@ -416,8 +455,8 @@ export function installResolutionComparison(ctx){
       }
       // After the widths (what is compared), the condition that gave them.
       if(nCond){
-        r1.appendChild(cell('th','condition',{colspan:'4',class:'cmp-group cmp-res-start'}));
-        ['Inst.','monochromator','analyzer','collimator'].forEach((name,i)=>{ r2.appendChild(cell('th',name,i ? {} : {class:'cmp-res-start'})); tableColumns.push(['condition',name,false]); });
+        r1.appendChild(cell('th','condition',{colspan:'5',class:'cmp-group cmp-res-start'}));
+        ['Inst.','monochromator','sample','analyzer','collimator'].forEach((name,i)=>{ r2.appendChild(cell('th',name,i ? {} : {class:'cmp-res-start'})); tableColumns.push(['condition',name,false]); });
       }
       if(nMat){
         r1.appendChild(cell('th','R matrix (Å⁻¹, meV)',{class:'cmp-group cmp-res-start'}));
@@ -482,7 +521,7 @@ export function installResolutionComparison(ctx){
       if(nFwhm) tr.appendChild(td(scanLines(k.entry.result),'cmp-cond cmp-col cmp-res-start'));
       if(nCond){
         tr.appendChild(td(k.condition.inst||k.instrumentName,'cmp-cond cmp-col cmp-res-start'));
-        for(const key of ['mono','ana','col']) tr.appendChild(td(k.condition[key],'cmp-cond cmp-col'));
+        for(const key of ['mono','sample','ana','col']) tr.appendChild(td(k.condition[key]??'','cmp-cond cmp-col'));
       }
       if(nMat) tr.appendChild(td(matrixCell(matrixFor(k.entry.result),!!k.entry.result.diffraction),'cmp-mat cmp-res-start'));
       body.appendChild(tr);
@@ -789,11 +828,19 @@ export function installResolutionComparison(ctx){
     const lines=[
       scan ? '# PLANE-TAS resolution scan (all points)' : '# PLANE-TAS resolution comparison (kept results)',
       `# widths: FWHM; unit ${unitName(k0.unit)} (energy meV); coordinates ${COORD_NAMES[k0.coords]}; ${ax[0]} ${dir(dirs.U)}, ${ax[1]} ${dir(dirs.V)}, ${ax[2]} ${dir(dirs.W)}; *_proj = projection (incoherent), *_slice = slice (coherent)`,
-      '# R matrix: Q∥, Q⊥in, E, Q⊥out in Å⁻¹ and meV (R11 … R44, row by row); collimations in arcmin, (R) radial 3rd collimator (equivalent divergence), SM(m) supermirror guide; mosaic in arcmin'
+      '# R matrix: Q∥, Q⊥in, E, Q⊥out in Å⁻¹ and meV (R11 … R44, row by row); collimations in arcmin, (R) radial 3rd collimator (equivalent divergence), SM(m) supermirror guide; mosaic in arcmin',
+      '# sizes in cm (crystals per piece), distances in m; blank = empty entry; sample_dir = direction of the cuboid thickness or the cylinder length used (U or W when the entry is blank, sample_dir_entry)'
     ];
     const head=['no','color','instrument','sense','approximation','h','k','l','hw_meV','Ei_meV','Ef_meV'];
     for(const c of ['mono','ana']) head.push(`${c}_crystal`,`${c}_H_mosaic`,`${c}_H_focus`,`${c}_H_blades`,`${c}_V_mosaic`,`${c}_V_focus`,`${c}_V_blades`);
     head.push('col_H1','col_H2','col_H3','col_H4','col_V1','col_V2','col_V3','col_V4');
+    // The rest of the calculation input (sizes in cm, distances in m, angles
+    // in deg; "blank" = empty entry; sample_dir is the direction used, U or W
+    // when the entry was blank, see sample_dir_entry).
+    head.push('mono_d_A','ana_d_A','a_A','b_A','c_A','alpha_deg','beta_deg','gamma_deg','U','V',
+      'L0_m','L1_m','L2_m','L3_m','L4_m','source_shape','source_W_cm','source_H_cm',
+      'mono_W_cm','mono_H_cm','mono_T_cm','ana_W_cm','ana_H_cm','ana_T_cm','det_shape','det_W_cm','det_H_cm',
+      'sample_shape','sample_W_cm','sample_H_cm','sample_T_cm','sample_D_cm','sample_L_cm','sample_dir','sample_dir_entry','sample_mosaic_H','sample_mosaic_V');
     for(const a of [ax[0],ax[1],'E',ax[2]]) head.push(`d${a}_proj`,`d${a}_slice`);
     // Motor scans through a Bragg peak (FWHM, deg).
     head.push('omega_scan_deg','theta2theta_S1_deg','theta2theta_S2_deg','chi_scan_deg');
@@ -811,6 +858,10 @@ export function installResolutionComparison(ctx){
       const row=[n+1,k.color,f.instrument??k.instrumentName,f.sense??'',f.approximation,num(f.h),num(f.k),num(f.l),num(f.hw),num(f.Ei),num(f.Ef)];
       for(const c of ['mono','ana']){ const x=f[c]||{}; row.push(x.crystal,x.H?.mosaic,x.H?.focus,x.H?.blades,x.V?.mosaic,x.V?.focus,x.V?.blades); }
       row.push(...(f.colH||['','','','']),...(f.colV||['','','','']));
+      const sm=f.sample||{};
+      row.push(...(f.d||['','']),...(f.lattice||new Array(6).fill('')),f.U??'',f.V??'',
+        ...(f.L||['','','','']),f.L4??'',...(f.source||['','','']),...(f.monoSize||['','','']),...(f.anaSize||['','','']),...(f.det||['','','']),
+        sm.shape??'',sm.W??'',sm.H??'',sm.T??'',sm.D??'',sm.L??'',sm.dir??'',sm.dirBlank===undefined ? '' : (sm.dirBlank ? 'blank' : 'given'),...(sm.mosaic||['','']));
       const dif=!!k.entry.result.diffraction;
       row.push(num(d.U),num(d.Ucoh),num(d.V),num(d.Vcoh),dif?'':num(d.E),dif?'':num(d.Ecoh),num(d.W),num(d.Wcoh));
       const sc=k.entry.result.scans||{};

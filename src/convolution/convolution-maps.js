@@ -502,7 +502,7 @@ export function installConvolutionMaps(context){
   }
   function ellipseTraces(A,B,E,ia,ib,ie){
     let base; try{ base=collectResolutionBase(); }catch(_e){ return {EU:[],EV:[],UV:[]}; }
-    const sig=JSON.stringify([base.config,base.approximation,base.col,base.mos,base.lc?.a,base.lc?.b,base.lc?.c,state.volume.U,state.volume.V,sliceOffset(state.volume)]);
+    const sig=JSON.stringify([base.config,base.approximation,base.col,base.mos,base.focusing,base.geom,base.lc?.a,base.lc?.b,base.lc?.c,state.volume.U,state.volume.V,sliceOffset(state.volume)]);
     if(ellCache.sig!==sig){ ellCache.clear(); ellCache.sig=sig; }
     const span=arr=>arr[arr.length-1]-arr[0];
     const sa=niceStep(span(A),6,Q_STEPS), sb=niceStep(span(B),6,Q_STEPS), se=niceStep(span(E),7,E_STEPS);

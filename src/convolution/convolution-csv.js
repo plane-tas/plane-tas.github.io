@@ -100,11 +100,11 @@ export function installConvolutionCsv(context){
         const pts=rs.map(r=>({hkl:[val(r,cH),val(r,cK),val(r,cL)],E:val(r,cE)}));
         const I=rs.map(r=>val(r,cI));
         if(/^data\s/.test(meta)) continue;
-        const m=meta.match(/\((Cooper-Nathans|Popovici)\)\s*$/);
+        const m=meta.match(/\((Cooper-Nathans|Popovici|Eckold-Sobolev)\)\s*$/);
         const axis=scanAxis(pts);
         const settings=fns.readSettings(comments,curveLine('settings curve',tag));
         const cm=curveComment('color curve',tag).match(/#[0-9a-f]{6}\s*$/i);
-        added.push({color:cm ? cm[0].trim().toLowerCase() : '',axis,pts,I,label:(meta.replace(/\s*\((Cooper-Nathans|Popovici)\)\s*$/,'')||`${name} ${tag}`),method:m?.[1]||'',inputs:[0,1,2,3].map(j=>varText(pts,j)),settings});
+        added.push({color:cm ? cm[0].trim().toLowerCase() : '',axis,pts,I,label:(meta.replace(/\s*\((Cooper-Nathans|Popovici|Eckold-Sobolev)\)\s*$/,'')||`${name} ${tag}`),method:m?.[1]||'',inputs:[0,1,2,3].map(j=>varText(pts,j)),settings});
       }
     }else throw new Error('Not a 1D CSV saved with Save CSV.');
     if(!added.length) throw new Error('No curves found in the file.');

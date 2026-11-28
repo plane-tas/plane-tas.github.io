@@ -23,9 +23,10 @@ PLANE-TAS is a browser-based tool for planning neutron triple-axis spectrometer 
 
 ### Resolution
 
-- TAS resolution (Cooper–Nathans or Popovici) using instrument parameters from configuration JSON files.
+- TAS resolution (Cooper–Nathans, Popovici or Eckold–Sobolev) using instrument parameters from configuration JSON files.
 - Single-point and scan calculations, with projected and sliced resolution ellipses, widths and resolution matrices.
-- Popovici uses component sizes in cm (distances in m), converted to second moments as in Popovici (1975) (rectangle A²/12, circle/cylinder D²/16); the source is a rectangle or circle, the detector a rectangle or cylinder, and the sample a cuboid (edges along U and along ⊥U in the scattering plane, height; default 1 × 1 × 2 cm) or a cylinder (diameter, height).
+- Popovici uses component sizes in cm (distances in m), converted to second moments as in Popovici (1975) (rectangle A²/12, circle/cylinder D²/16); the source is a rectangle or circle, the detector a rectangle or cylinder, and the sample a cuboid (horizontal width, height, thickness along H K L, default U; default 1 × 2 × 1 cm) or a cylinder (diameter; length along the axis H K L, default W).
+- Eckold–Sobolev (Nucl. Instrum. Methods A 752 (2014) 54) uses the same sizes, distances (including L0) and focusing, with each size as the FWHM of a Gaussian; the monochromator and analyzer orientation varies along the crystal, and the sample volume is integrated numerically (the result is represented by one 4D Gaussian). In the limit of a point sample, flat crystals and unlimited sizes it is Cooper–Nathans.
 - Not available for diffractometer presets.
 
 ### Convolution

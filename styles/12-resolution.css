@@ -304,7 +304,12 @@ details summary{cursor:pointer}
 #resolutionPanel .focus-grid{grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr) minmax(0,1.3fr) minmax(0,.7fr)}
 /* Sizes: three equal columns; four for the cuboid sample and the detector. */
 #resolutionPanel .size-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-#resolutionInstrumentDetails:has(#sampleShape option[value="box"]:checked) .size-grid-sample{grid-template-columns:repeat(4,minmax(0,1fr))}
+/* Sample: four columns for both shapes, the first wider as for the detector
+   (the cylinder leaves the last one empty), then the direction: a header
+   H | K | L and the row label | H | K | L. */
+#resolutionPanel .size-grid-sample,#resolutionPanel .size-grid-sample-direction{grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr))}
+#resolutionPanel .size-grid-sample+.size-grid-sample-direction{margin-top:0}
+#resolutionPanel .sample-direction-label{align-self:center;margin-bottom:calc(4px * var(--tas-density))}
 /* Detector: the shape column is wider so that "Rectangle" / "Cylinder" fit. */
 #resolutionPanel .size-grid-4{grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr))}
 #resolutionPanel .size-grid+.size-grid{margin-top:calc(6px * var(--tas-density))}

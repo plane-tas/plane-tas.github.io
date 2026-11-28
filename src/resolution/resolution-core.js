@@ -4,6 +4,7 @@ import {
   det3, dot, norm, cross, normalize, eigSym2, logAbsDet
 } from '../core/matrix.js';
 import {OUT_OF_PLANE_TOLERANCE_DEG, RL_calc, UB_calc} from '../core/tas-core.js';
+import {eckoldSobolev} from './resolution-es.js';
 
 const PI=Math.PI;
 const D2R=PI/180;
@@ -117,6 +118,56 @@ export function inferOutOfPlaneHKL(rl, sv1, sv2){
 }
 
 function qFromUB(UB,hkl){ return matvec(UB,hkl).map(x=>2*PI*x); }
+
+// Sample shape in the sample frame (z along W, vertical), lengths in m.
+//  Cuboid: width (horizontal, perpendicular to the thickness), height (the
+//    third edge, vertical when the thickness is horizontal) and thickness
+//    along "Thickness ∥" (H K L, the surface normal; blank: U).  A vertical
+//    thickness (a plate lying flat) leaves the width undefined: such a plate
+//    is a cylinder.
+//  Cylinder: diameter and length along "Length ∥" (H K L; blank: W).
+// The directions are those of the reciprocal-lattice vectors (H K L), as U,
+// V and W.  horizontal / vertical: largest horizontal and total vertical
+// extent (geometric divergences); lRef: mean thickness of the horizontal
+// cross-section over its orientations (Eckold-Sobolev intensity).
+export function sampleShapeGeometry(geom,UB,lc){
+  const len=(v,def)=>Number(v)>0 ? Math.max(Number(v),1e-4) : def;
+  const given=v=>Array.isArray(v) && v.some(x=>Number(x)!==0);
+  const dirOf=(hkl,label)=>{
+    const q=qFromUB(UB,hkl.map(Number));
+    if(!(norm(q)>1e-12)) throw new Error(`${label} (H K L) must not be (0 0 0).`);
+    return normalize(q);
+  };
+  const hyp=v=>Math.hypot(v[0],v[1]);
+  if(geom.sample_shape==='box'){
+    const n=given(geom.sample_normal) ? dirOf(geom.sample_normal,'Thickness ∥') : normalize(qFromUB(UB,lc.sv1));
+    const wRaw=cross([0,0,1],n);
+    if(norm(wRaw)<1e-3) throw new Error('Thickness ∥ is vertical: enter a plate lying flat as a cylinder.');
+    const w=normalize(wRaw), h=cross(n,w);
+    const t=len(geom.sample_u,0.01), wl=len(geom.sample_v,0.01), H=len(geom.sample_height,0.02);
+    const edges=[[n,t],[w,wl],[h,H]];
+    return {shape:'box',edges,
+      horizontal:Math.max(...edges.map(([e,L])=>L*hyp(e))), vertical:edges.reduce((s,[e,L])=>s+L*Math.abs(e[2]),0),
+      lRef:PI*t*wl/(2*(t+wl))};
+  }
+  const a=given(geom.sample_axis) ? dirOf(geom.sample_axis,'Length ∥') : [0,0,1];
+  const D=len(geom.sample_diameter,0.01), L=len(geom.sample_height,0.02);
+  return {shape:'cylinder',axis:a,diameter:D,length:L,
+    horizontal:Math.max(D,L*hyp(a)), vertical:L*Math.abs(a[2])+D*hyp(a), lRef:PI*D/4};
+}
+// Second moments <r r^T> of the uniform sample (sample frame, m^2):
+// an edge a along e gives a^2/12 e e^T; a cylinder L^2/12 along the axis
+// and D^2/16 across it.
+function sampleMoments(shape){
+  const S=zeros(3,3), add=(e,m)=>{ for(let i=0;i<3;i++) for(let j=0;j<3;j++) S[i][j]+=m*e[i]*e[j]; };
+  if(shape.shape==='box') for(const [e,L] of shape.edges) add(e,L*L/12);
+  else{
+    const a=shape.axis, d2=shape.diameter*shape.diameter/16;
+    for(let i=0;i<3;i++) S[i][i]+=d2;
+    add(a,shape.length*shape.length/12-d2);
+  }
+  return S;
+}
 
 function schur2(RM, keep){
   const all=[0,1,2,3], elim=all.filter(i=>!keep.includes(i));
@@ -243,10 +294,8 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
   const isOpen=v=>!(Number(v)>0)||!Number.isFinite(Number(v));
   const toSigma=arcmin=>arcmin/60/180*PI*GAUSS_SIGMA_FROM_FWHM;
   const sinM=Math.abs(sind(A1/2)), sinA=Math.abs(sind(A3/2));
-  const sD=geom.sample_shape==='box'
-    ? Math.max(Number(geom.sample_u)>0?Number(geom.sample_u):0.01, Number(geom.sample_v)>0?Number(geom.sample_v):0.01)
-    : (Number(geom.sample_diameter)>0 ? Number(geom.sample_diameter) : 0.01);
-  const sH=Number(geom.sample_height)>0 ? Number(geom.sample_height) : 0.02;
+  const sampleShape=sampleShapeGeometry(geom,UB,lc);
+  const sD=sampleShape.horizontal, sH=sampleShape.vertical;
   const mW=numMh*mono_width*sinM, mH=numMv*mono_height, aW=numAh*ana_width*sinA, aH=numAv*ana_height;
   const geomSigma=(a,b,L)=>{
     const ta=2*Math.atan(a/(2*L)), tb=2*Math.atan(b/(2*L));
@@ -313,7 +362,7 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
 
   const term=inverse(add(G,matmul(matmul(transpose(C),F),C)));
   const HF=matmul(matmul(A,term),transpose(A));
-  let Minv, lnH=null, lnHmon=null;
+  let Minv, lnH=null, lnHmon=null, esRelative=null;
   if(method==='Popovici'){
     // Shape matrices hold second moments <x^2> of uniform distributions
     // (Popovici 1975, App. 3), all in metres:
@@ -324,30 +373,17 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
       ? diag([circ(beam_width),circ(beam_height)])
       : diag([rect(beam_width),rect(beam_height)]);
     const mshape=diag([rect(mono_thickness),rect(numMh*mono_width),rect(numMv*mono_height)]);
-    const sampleD=Number(geom.sample_diameter)>0 ? Number(geom.sample_diameter) : 0.01;
-    const sampleH=Number(geom.sample_height)>0 ? Number(geom.sample_height) : 0.02;
     const psi=thetaS-phi, rot=[[cosd(psi),sind(psi),0],[-sind(psi),cosd(psi),0],[0,0,1]];
     // Sample shape in the local resolution frame (x || Q, y in plane, z up),
-    // the same frame as the resolution matrix RM.
-    //   cylinder: diameter d, height h      -> diag(d^2/16, d^2/16, h^2/12)
-    //   box: edge lengths along U and along the in-plane direction
-    //        perpendicular to U (V side), height h; each edge a gives a^2/12
-    //        along its own direction, rotated into the Q frame.
-    let sampleLocal;
-    if(geom.sample_shape==='box'){
-      // 0.1 mm floor keeps the shape matrix invertible for very thin plates.
-      const Lu=Number(geom.sample_u)>0 ? Math.max(Number(geom.sample_u),1e-4) : 0.01;
-      const Lv=Number(geom.sample_v)>0 ? Math.max(Number(geom.sample_v),1e-4) : 0.01;
-      const qOutS=Qsample[2], qPlane=[Qsample[0],Qsample[1],0];
-      if(Math.abs(qOutS)>1e-8*Math.max(qnorm,1)) throw new Error('Q is out of the U–V plane.');
-      const ex=normalize(qPlane), ey=normalize(cross([0,0,1],ex));
-      const uS=normalize(qFromUB(UB,lc.sv1));
-      const vS=normalize(qFromUB(UB,inferOrthogonalInPlaneHKL(rl,lc.sv1,lc.sv2)));
-      const cu=[dot(uS,ex),dot(uS,ey)], cv=[dot(vS,ex),dot(vS,ey)];
-      const a=rect(Lu), b=rect(Lv);
-      const sxx=a*cu[0]*cu[0]+b*cv[0]*cv[0], syy=a*cu[1]*cu[1]+b*cv[1]*cv[1], sxy=a*cu[0]*cu[1]+b*cv[0]*cv[1];
-      sampleLocal=[[sxx,sxy,0],[sxy,syy,0],[0,0,rect(sampleH)]];
-    } else sampleLocal=diag([circ(sampleD),circ(sampleD),rect(sampleH)]);
+    // the same frame as the resolution matrix RM: the second moments of the
+    // cuboid or cylinder (sampleShapeGeometry; edges a^2/12, cylinder
+    // diameter D^2/16) rotated from the sample frame into the Q frame.
+    // (Thin edges are kept at 0.1 mm or more so that the matrix is invertible.)
+    const qOutS=Qsample[2], qPlane=[Qsample[0],Qsample[1],0];
+    if(Math.abs(qOutS)>1e-8*Math.max(qnorm,1)) throw new Error('Q is out of the U–V plane.');
+    const ex=normalize(qPlane), ey=normalize(cross([0,0,1],ex));
+    const Rq=[ex,ey,[0,0,1]];
+    const sampleLocal=symmetrize(matmul(matmul(Rq,sampleMoments(sampleShape)),transpose(Rq)));
     // Q frame -> Popovici sample frame: S' = R^T S R (as ResMat; irrelevant
     // for an isotropic cylinder, essential for a box).
     const sshape=matmul(matmul(transpose(rot),sampleLocal),rot);
@@ -394,6 +430,44 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
       const hMon=add(inverse(matmul(matmul(d,inverse(add(s,matmul(matmul(transpose(t),f2),t)))),transpose(d))),submatrix(Gpop,i4,i4));
       lnH=logAbsDet(core2); lnHmon=logAbsDet(hMon);
     }catch(_e){ lnH=NaN; }
+  } else if(method==='Eckold-Sobolev'){
+    // Eckold-Sobolev (resolution-es.js): FWHM values (rad, m); a blank
+    // collimator, the radial 3rd collimator and missing sizes are open (the
+    // component sizes limit the beam); the guide (1st) keeps its divergence.
+    const fw=s=>s/GAUSS_SIGMA_FROM_FWHM, rad=arcmin=>arcmin/60*D2R;
+    const coll=(v,key)=>{
+      if(gm1&&(key==='h1'||key==='v1')) return fw(key==='h1'?alpha1:beta1);
+      if(radial3&&key==='h3') return Infinity;
+      return isOpen(v) ? Infinity : rad(Number(v));
+    };
+    // Sizes as in the paper: a Gaussian whose FWHM is the width (Eq. 23),
+    // wider than the Gaussian of the same second moment used by Popovici
+    // (FWHM 0.68 × width for a rectangle).
+    const size=x=>Number(x)>0 ? Number(x) : Infinity;
+    const sinMa=Math.abs(sind(thetaM)), sinAa=Math.abs(sind(thetaA));
+    // Sample (sampleShapeGeometry) in the frame of ki: Q at the angle phi
+    // from ki in the plane, z vertical.
+    const qOutS=Qsample[2], qPlane=[Qsample[0],Qsample[1],0];
+    if(Math.abs(qOutS)>1e-8*Math.max(qnorm,1)) throw new Error('Q is out of the U–V plane.');
+    const ex=normalize(qPlane), ey=normalize(cross([0,0,1],ex));
+    const toKi=v=>{ const a=dot(v,ex), b=dot(v,ey); return [a*cosd(phi)-b*sind(phi),a*sind(phi)+b*cosd(phi),v[2]]; };
+    const sample=sampleShape.shape==='box'
+      ? {shape:'box',edges:sampleShape.edges.map(([e,L])=>[toKi(e),L]),lRef:sampleShape.lRef}
+      : {shape:'cylinder',axis:toKi(sampleShape.axis),diameter:sampleShape.diameter,length:sampleShape.length,lRef:sampleShape.lRef};
+    const es=eckoldSobolev({ki,kf,thetaM:thetaM*D2R,thetaA:thetaA*D2R,phi0:2*thetaS*D2R,L0,L1,L2,L3,
+      wSource:size(beam_width),hSource:size(beam_height),wMono:size(numMh*mono_width),hMono:size(numMv*mono_height),
+      wAna:size(numAh*ana_width),hAna:size(numAv*ana_height),wDet:size(det_width),hDet:size(det_height),
+      // Focusing as in Popovici: horizontal ρ = 2f/|sin θ| (ρ' = ρ|sin θ| = 2f),
+      // vertical ρv = 2f|sin θ|, f = (1/Lsource + 1/Lsample)⁻¹.
+      invRhoM:MHF ? (1/L0+1/L1)/2 : 0, invRhoMv:MVF ? (1/L0+1/L1)/(2*sinMa) : 0,
+      invRhoA:AHF ? (1/L2+1/L3)/2 : 0, invRhoAv:AVF ? (1/L2+1/L3)/(2*sinAa) : 0,
+      etaM:rad(mos_mono_h),etaMv:rad(mos_mono_v),etaA:rad(mos_ana_h),etaAv:rad(mos_ana_v),
+      a1:coll(div1h,'h1'),a2:coll(div2h,'h2'),a3:coll(div3h,'h3'),a4:coll(div4h,'h4'),
+      b1:coll(div1v,'v1'),b2:coll(div2v,'v2'),b3:coll(div3v,'v3'),b4:coll(div4v,'v4'),sample,
+      // Collimators of the Cooper-Nathans limit (as in the Cooper-Nathans
+      // calculation: a blank slot takes the divergence of the geometry).
+      cnColl:{a1:fw(alpha1),a2:fw(alpha2),a3:fw(alpha3),a4:fw(alpha4),b1:fw(beta1),b2:fw(beta2),b3:fw(beta3),b4:fw(beta4)}},B);
+    Minv=es.Minv; esRelative=es.relative;
   } else if(method==='Cooper-Nathans'){
     if(AHF){
       const P=inverse(HF); P[4][4]=(1/(kf*alpha3))**2; P[3][4]=0; P[3][3]=(tand(thetaA)/(etaA*kf))**2; P[4][3]=0;
@@ -412,6 +486,8 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
   //   prefactor = kf (kf^3 cot thetaA) pi/(2 sin thetaA) sqrt(det F det Hmon / (det H det f)).
   // G, F and S hold standard deviations (FWHM converted), as do the
   // determinants; with FWHM values R0/Rmon would be 8 ln2 larger.
+  // Eckold-Sobolev: the Cooper-Nathans prefactor times the transmission
+  // relative to the Cooper-Nathans limit (resolution-es.js).
   let prefactor=null;
   try{
     const i4=[0,1,2,3], f2=submatrix(F,[0,1],[0,1]), c2=submatrix(C,[0,1],i4);
@@ -421,7 +497,8 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
     }
     const lr=(logAbsDet(F)-lnH-logAbsDet(f2)+lnHmon)/2;
     const Ra=kf*kf*kf/Math.abs(tand(thetaA));
-    const v=Ra*PI/(2*Math.abs(sind(thetaA)))*Math.exp(lr)*kf;
+    let v=Ra*PI/(2*Math.abs(sind(thetaA)))*Math.exp(lr)*kf;
+    if(method==='Eckold-Sobolev') v=esRelative===null ? NaN : v*esRelative;
     prefactor=Number.isFinite(v) ? v : null;
   }catch(_e){ prefactor=null; }
 
@@ -681,10 +758,8 @@ export function calcDiffractionResolution(lc,rl,col,mos,config,geom,calc,unitMod
   const isOpen=v=>!(Number(v)>0)||!Number.isFinite(Number(v));
   const toSigma=arcmin=>arcmin/60/180*PI*GAUSS_SIGMA_FROM_FWHM;
   const {L0,L1,L2,beam_width,beam_height,mono_width,mono_height,det_width,det_height}=geom;
-  const sD=geom.sample_shape==='box'
-    ? Math.max(Number(geom.sample_u)>0?Number(geom.sample_u):0.01, Number(geom.sample_v)>0?Number(geom.sample_v):0.01)
-    : (Number(geom.sample_diameter)>0 ? Number(geom.sample_diameter) : 0.01);
-  const sH=Number(geom.sample_height)>0 ? Number(geom.sample_height) : 0.02;
+  const sampleShape=sampleShapeGeometry(geom,UB,lc);
+  const sD=sampleShape.horizontal, sH=sampleShape.vertical;
   const mW=mono_width*Math.abs(sind(thetaM)), mH=mono_height;
   const geomSigma=(a,b,L)=>{ const ta=2*Math.atan(a/(2*L)), tb=2*Math.atan(b/(2*L)); return Math.sqrt((ta*ta+tb*tb)/12); };
   const sig=(v,a,b,L)=>isOpen(v) ? geomSigma(a,b,L) : toSigma(v);

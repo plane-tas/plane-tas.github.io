@@ -1,0 +1,176 @@
+// Eckold–Sobolev resolution (G. Eckold, O. Sobolev, Nucl. Instrum. Methods
+// Phys. Res. A 752 (2014) 54–64): the transmission of each component as a
+// Gaussian of the wave-vector deviations and of the position of the
+// scattering point in the sample, with the monochromator and analyzer
+// orientation varying along the crystal (focusing).  The resolution of a
+// point of the sample follows by integrating over the wave-vector components
+// that leave Q and ħω unchanged; the sample is then integrated numerically
+// over its volume, and the result represented by one 4D Gaussian with the
+// same second moments (the paper fits a Gaussian to it).
+//
+// Built factor by factor from the linear relations of the paper rather than
+// from its closed forms (Eqs. 15–24 incident, 30–36 vertical; the analyzer
+// side by reversing the beam: θM → −θA, y → −y', Δkz → −Δkf,z), which give
+// back its matrices A, B, C (Eqs. 26–28) term by term.  Every factor is
+// exp[−4 ln2 (l·u / w)²]: w is a FWHM (angles in rad, sizes in m), and an
+// infinite or missing w (open collimator) drops the factor.
+//
+// Variables u: 0–2 Δki (x along ki, y to the left, z up), 3–5 Δkf (x along
+// kf), 6 Δk1,z (vertical, before the monochromator), 7 Δk4,z (vertical,
+// after the analyzer), 8–10 the scattering point x, y, z (frame of ki).
+import {zeros, inverse, matmul, transpose, logAbsDet, submatrix} from '../core/matrix.js';
+
+const LN2X4=4*Math.log(2);
+const NU=11, KX_I=0, KY_I=1, KZ_I=2, KX_F=3, KY_F=4, KZ_F=5, AUX_I=6, AUX_F=7, RX=8, RY=9, RZ=10;
+const unit=i=>{ const v=Array(NU).fill(0); v[i]=1; return v; };
+const comb=terms=>{ const v=Array(NU).fill(0); for(const [c,vec] of terms) if(c) vec.forEach((x,i)=>{ v[i]+=c*x; }); return v; };
+
+function addFactor(Q,l,w){
+  if(!(w>0) || !Number.isFinite(w)) return;
+  const c=LN2X4/(w*w);
+  for(let i=0;i<NU;i++){ if(!l[i]) continue; for(let j=0;j<NU;j++) if(l[j]) Q[i][j]+=c*l[i]*l[j]; }
+}
+
+// One arm: source (or detector) – collimator – crystal – collimator – sample.
+//   k: nominal wave vector; theta: crystal angle (rad, signed);
+//   Lfar: source–crystal (detector–crystal), Lnear: crystal–sample;
+//   wFar, hFar: source (detector) width and height; wX, hX: crystal width
+//   and height; invRho: 1/ρ' (ρ' = ρ|sin θ|, 0 flat); invRhoV: 1/ρv;
+//   eta, etaV: crystal mosaic; aFar, aNear, bFar, bNear: horizontal and
+//   vertical collimators (far side, sample side);
+//   v: the arm's variables as vectors over u (kx, ky, kz, aux, s, z).
+function addArm(Q,p,v){
+  const {k,theta,Lfar,Lnear,wFar,hFar,wX,hX,invRho,invRhoV,eta,etaV,aFar,aNear,bFar,bNear}=p;
+  const t=Math.tan(theta), sAbs=Math.abs(Math.sin(theta));
+  // Horizontal (Eqs. 15–24).
+  addFactor(Q,comb([[-1,v.s],[-2*t*Lfar/k,v.kx],[-(Lfar-Lnear)/k,v.ky]]),wFar);        // source / detector
+  addFactor(Q,comb([[2*t/k,v.kx],[1/k,v.ky]]),aFar);                                   // far collimator
+  addFactor(Q,comb([[1/k,v.ky]]),aNear);                                                // sample-side collimator
+  addFactor(Q,comb([[-invRho,v.s],[-t/k,v.kx],[(Lnear*invRho-1)/k,v.ky]]),eta);         // mosaic, focusing
+  addFactor(Q,comb([[1,v.s],[-Lnear/k,v.ky]]),wX*sAbs);                                 // crystal width
+  // Vertical (Eqs. 30–36).
+  addFactor(Q,comb([[1,v.z],[-Lnear/k,v.kz],[-Lfar/k,v.aux]]),hFar);
+  addFactor(Q,comb([[1/k,v.aux]]),bFar);
+  addFactor(Q,comb([[1/k,v.kz]]),bNear);
+  addFactor(Q,comb([[1/(2*k*sAbs),v.kz],[-1/(2*k*sAbs),v.aux],[invRhoV,v.z],[-Lnear*invRhoV/k,v.kz]]),etaV);
+  addFactor(Q,comb([[1,v.z],[-Lnear/k,v.kz]]),hX);
+}
+
+function arms(p){
+  return {
+    inc:{k:p.ki,theta:p.thetaM,Lfar:p.L0,Lnear:p.L1,wFar:p.wSource,hFar:p.hSource,wX:p.wMono,hX:p.hMono,
+      invRho:p.invRhoM,invRhoV:p.invRhoMv,eta:p.etaM,etaV:p.etaMv,aFar:p.a1,aNear:p.a2,bFar:p.b1,bNear:p.b2},
+    // Analyzer side: the reversed beam (detector → analyzer → sample) is an
+    // incident arm with θ → −θA, lateral position −y' = x sin φ − y cos φ and
+    // vertical component −Δkf,z (Eq. 43 and the substitutions of Sect. 2.2).
+    ana:{k:p.kf,theta:-p.thetaA,Lfar:p.L3,Lnear:p.L2,wFar:p.wDet,hFar:p.hDet,wX:p.wAna,hX:p.hAna,
+      invRho:p.invRhoA,invRhoV:p.invRhoAv,eta:p.etaA,etaV:p.etaAv,aFar:p.a4,aNear:p.a3,bFar:p.b4,bNear:p.b3}};
+}
+const incVars={kx:unit(KX_I),ky:unit(KY_I),kz:unit(KZ_I),aux:unit(AUX_I),s:unit(RY),z:unit(RZ)};
+const anaVars=phi0=>({kx:unit(KX_F),ky:unit(KY_F),kz:comb([[-1,unit(KZ_F)]]),aux:unit(AUX_F),
+  s:comb([[Math.sin(phi0),unit(RX)],[-Math.cos(phi0),unit(RY)]]),z:unit(RZ)});
+
+// Points of the sample (frame of ki) with their common volume dV.
+//  box: edges [unit vector, length] (thickness, width, height: 13 × 13 × 9);
+//  cylinder: axis (unit vector), diameter, length (17 × 17 in the disc,
+//  9 along the axis).
+// sample.lRef: the mean thickness of the sample along the beam (see below).
+function samplePoints(sample){
+  const pts=[];
+  const grid=n=>Array.from({length:n},(_,i)=>-0.5+(i+0.5)/n);
+  let dV;
+  if(sample.shape==='box'){
+    const [[e1,L1],[e2,L2],[e3,L3]]=sample.edges, g1=grid(13), g2=grid(13), g3=grid(9);
+    dV=L1*L2*L3/(13*13*9);
+    for(const a of g1) for(const b of g2) for(const c of g3)
+      pts.push([0,1,2].map(i=>a*L1*e1[i]+b*L2*e2[i]+c*L3*e3[i]));
+  }else{
+    const n=17, R=sample.diameter/2, L=sample.length, ax=sample.axis;
+    // Two directions across the axis (x, y for a vertical axis).
+    const h=Math.abs(ax[0])<0.9 ? [1,0,0] : [0,1,0], d=h[0]*ax[0]+h[1]*ax[1]+h[2]*ax[2];
+    const p1n=h.map((x,i)=>x-d*ax[i]), l1=Math.hypot(...p1n), p1=p1n.map(x=>x/l1);
+    const p2=[ax[1]*p1[2]-ax[2]*p1[1],ax[2]*p1[0]-ax[0]*p1[2],ax[0]*p1[1]-ax[1]*p1[0]];
+    const gz=grid(9);
+    dV=4*R*R*L/(n*n*9);
+    for(let a=0;a<n;a++) for(let b=0;b<n;b++){
+      const x=(-1+(2*a+1)/n)*R, y=(-1+(2*b+1)/n)*R;
+      if(x*x+y*y>R*R) continue;
+      for(const c of gz) pts.push([0,1,2].map(i=>x*p1[i]+y*p2[i]+c*L*ax[i]));
+    }
+  }
+  return {pts,dV,lRef:sample.lRef};
+}
+
+// Integrate the k-like variables (kIdx) of exp(−uᵀQu) at fixed r:
+// ∫ = π^{n/2} / sqrt(det Qkk) · exp(−rᵀPr); mean of k = −Qkk⁻¹ Qkr r.
+function reduce(Q,kIdx){
+  const rIdx=[RX,RY,RZ];
+  const Qkk=submatrix(Q,kIdx,kIdx), Qkr=submatrix(Q,kIdx,rIdx), Qrr=submatrix(Q,rIdx,rIdx);
+  const Qi=inverse(Qkk);
+  const P=Qrr.map((row,i)=>row.map((x,j)=>x-Qkr.reduce((s,_,a)=>s+Qkr[a][i]*Qi[a].reduce((t,qa,b)=>t+qa*Qkr[b][j],0),0)));
+  const mean=matmul(Qi,Qkr).map(row=>row.map(x=>-x));
+  return {Qi,P,mean,lnNorm:kIdx.length/2*Math.log(Math.PI)-0.5*logAbsDet(Qkk)};
+}
+const wsum=(pts,P)=>{
+  let W=0, m=[0,0,0]; const ws=[];
+  for(const r of pts){ const w=Math.exp(-r.reduce((s,ri,i)=>s+ri*P[i].reduce((t,pij,j)=>t+pij*r[j],0),0)); ws.push(w); W+=w; m=m.map((x,i)=>x+w*r[i]); }
+  return {W,ws,m:m.map(x=>x/(W||1))};
+};
+
+// p: {ki, kf, thetaM, thetaA, phi0 (rad: 2θS), L0..L3, source / crystal /
+// detector sizes, focusing, mosaic and collimator FWHM, sample}, B: the 4×6
+// map from (Δki, Δkf) to (Q∥, Q⊥, Qz, ħω) of calcResolution.
+// Returns Minv (covariance of Q∥, Q⊥, Qz, ħω) and the transmission relative
+// to the Cooper-Nathans limit (see below).
+export function eckoldSobolev(p,B){
+  const Q=zeros(NU,NU), Qinc=zeros(NU,NU);
+  const {inc,ana}=arms(p);
+  addArm(Q,inc,incVars); addArm(Qinc,inc,incVars); addArm(Q,ana,anaVars(p.phi0));
+
+  const all=reduce(Q,[KX_I,KY_I,KZ_I,KX_F,KY_F,KZ_F,AUX_I,AUX_F]);
+  const {pts,dV,lRef}=samplePoints(p.sample);
+  const {W,ws,m}=wsum(pts,all.P);
+  if(!(W>0)) throw new Error('Not calculable: the sample is outside the beam.');
+  // Second moments of the scattering point (weighted by the intensity it
+  // gives), then of (Q, ħω): the spread of a point's resolution plus the
+  // spread of its centre over the sample.
+  const Cr=zeros(3,3);
+  pts.forEach((r,n)=>{ const d=r.map((x,i)=>x-m[i]); for(let i=0;i<3;i++) for(let j=0;j<3;j++) Cr[i][j]+=ws[n]*d[i]*d[j]/W; });
+  const k6=[0,1,2,3,4,5];
+  const cov6=submatrix(all.Qi,k6,k6).map(row=>row.map(x=>x/2));   // (2Qkk)⁻¹
+  const L6=submatrix(all.mean,k6,[0,1,2]);
+  const shiftCov=matmul(matmul(L6,Cr),transpose(L6));
+  const covK=cov6.map((row,i)=>row.map((x,j)=>x+shiftCov[i][j]));
+  const Minv=matmul(matmul(B,covK),transpose(B));
+
+  // Intensity per monitor count, relative to Cooper-Nathans:
+  //   T / T_CN × fraction,
+  // T = ∫∫ Wi Wf / ∫ Wi over the sample (unit-peak Gaussians): the
+  // transmission of the spectrometer per neutron reaching the sample;
+  // T_CN: the same in the Cooper-Nathans limit (point sample, flat crystals,
+  // unlimited sizes; collimators p.cnColl);
+  // fraction = ∫_V Wi dV / (lRef ∫ Wi dy dz): the part of the monitored
+  // beam (all of it, at the sample position) that meets the sample, with
+  // the path length in units of the mean thickness lRef (1 for a beam
+  // inside the sample, the area fraction for a beam larger than it).
+  // calcResolution multiplies the result by the Cooper-Nathans prefactor,
+  // so the two share one normalisation (reflectivities, monitor).
+  let relative=null;
+  try{
+    const kAll=[KX_I,KY_I,KZ_I,KX_F,KY_F,KZ_F,AUX_I,AUX_F], kInc=[KX_I,KY_I,KZ_I,AUX_I];
+    const incR=reduce(Qinc,kInc);
+    const Wi=wsum(pts,incR.P).W;
+    const Pyz=[[incR.P[1][1],incR.P[1][2]],[incR.P[2][1],incR.P[2][2]]];
+    const beam=Math.PI/Math.sqrt(Pyz[0][0]*Pyz[1][1]-Pyz[0][1]*Pyz[1][0]);   // ∫ Wi dy dz / ∫ Wi dk
+    const lnT=all.lnNorm-incR.lnNorm+Math.log(W/Wi)+Math.log(Wi*dV/(lRef*beam));
+    const lim={...p,wSource:Infinity,hSource:Infinity,wMono:Infinity,hMono:Infinity,wAna:Infinity,hAna:Infinity,
+      wDet:Infinity,hDet:Infinity,invRhoM:0,invRhoMv:0,invRhoA:0,invRhoAv:0,...p.cnColl};
+    const Ql=zeros(NU,NU), Qlinc=zeros(NU,NU);
+    const {inc:i2,ana:a2}=arms(lim);
+    addArm(Ql,i2,incVars); addArm(Qlinc,i2,incVars); addArm(Ql,a2,anaVars(p.phi0));
+    const lnTlim=reduce(Ql,kAll).lnNorm-reduce(Qlinc,kInc).lnNorm;
+    const v=Math.exp(lnT-lnTlim);
+    relative=Number.isFinite(v) ? v : null;
+  }catch(_e){ relative=null; }
+  return {Minv,relative};
+}
