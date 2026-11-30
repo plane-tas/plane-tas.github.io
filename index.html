@@ -439,6 +439,7 @@
 <div aria-label="Resolution mode" class="geometry-card-tabs resolution-mode-tabs" role="tablist">
 <button aria-controls="resolutionSimulationPane" aria-selected="true" class="geometry-card-tab active" id="resolutionTabSimulation" role="tab" type="button">Simulation</button>
 <button aria-controls="resolutionConvolutionPane" aria-selected="false" class="geometry-card-tab" id="resolutionTabConvolution" role="tab" type="button">Convolution</button>
+<button aria-controls="resolutionCorrectionPane" aria-selected="false" class="geometry-card-tab" id="resolutionTabCorrection" role="tab" type="button">Correction</button>
 </div>
 <div id="resolutionSimulationPane" role="tabpanel" aria-labelledby="resolutionTabSimulation">
 <section class="calc-card" id="resolutionCalculation">
@@ -563,6 +564,15 @@
 </div>
 </section>
 </div>
+</div>
+<div id="resolutionCorrectionPane" role="tabpanel" aria-labelledby="resolutionTabCorrection" hidden>
+<section class="calc-card correction-card" id="correctionAbsorption">
+<h3>Absorption</h3>
+<div class="toolbar correction-material"><label>Material<select id="corrSource"><option value="formula" selected>Formula</option><option value="cif">Selected CIF/mCIF</option></select></label><label class="corr-formula-field">Formula<input id="corrFormula" type="text" spellcheck="false" placeholder="e.g. MnF2"/></label><label class="corr-formula-field">Density (g/cm³)<input id="corrDensity" type="number" min="0" step="0.01"/></label><label class="correction-apply"><input id="corrApply" type="checkbox"/>Apply to Simulation and Convolution</label></div>
+<div class="summary correction-summary" id="corrSummary" aria-live="polite"></div>
+<div class="toolbar correction-range"><label>ħω min (meV)<input id="corrEmin" type="number" step="0.5" value="0"/></label><label>ħω max (meV)<input id="corrEmax" type="number" step="0.5" value="10"/></label></div>
+<div class="plot correction-plot" id="corrPlot"></div>
+</section>
 </div>
 </div>
 </div>

@@ -819,6 +819,8 @@ export function createToolbox({
     syncAbsorptionBeamFrom,
     formatAbsorptionNumber,
     setAbsorptionThicknessFromTransmissionPercent,
-    updateAbsorptionCalculator
+    updateAbsorptionCalculator,
+    // (Resolution › Correction: attenuation of a formula and density.)
+    neutronManualAttenuationSummary
   };
 }

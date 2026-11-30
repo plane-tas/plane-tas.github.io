@@ -4,6 +4,7 @@ import {installResolutionCalculation} from './ui/calculation.js';
 import {installPowderLink} from './ui/powder-link.js';
 import {installResolutionComparison} from './ui/comparison.js';
 import {installSampleOrientation} from './ui/sample-orientation.js';
+import {installCorrection} from './ui/correction.js';
 
 // Resolution tab UI.  One closure split into parts under ./ui/; dependencies
 // are injected by app.js.
@@ -19,6 +20,7 @@ export function createResolutionUI(deps){
   installPowderLink(ctx);
   installResolutionComparison(ctx);
   installSampleOrientation(ctx);
+  installCorrection(ctx);
   const fn=ctx.fn;
 
   return {

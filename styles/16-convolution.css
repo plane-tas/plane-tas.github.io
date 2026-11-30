@@ -3,6 +3,8 @@
 
 /* Simulation / Convolution tabs. */
 .resolution-mode-tabs{margin-bottom:calc(8px * var(--tas-density))}
+/* Simulation | Convolution | Correction: three equal parts. */
+.geometry-card-tabs.resolution-mode-tabs.has-correction{grid-template-columns:repeat(3,minmax(0,1fr))}
 .convolution-layout{display:flex;flex-direction:column;gap:calc(8px * var(--tas-density));min-height:0}
 
 /* One card: file row, note, then the File preview / 2D slice / 1D cut tabs
@@ -191,3 +193,12 @@
    control text size, as in Q-E Range and Toolbox); the curve list uses the
    table size like every other table. */
 #resolutionConvolutionPane :is(.convolution-head-field,.convolution-row label,.convolution-range-head,.convolution-range-name,.convolution-show-row,.convolution-show-row .checkbox-label,.convolution-field,.convolution-status,.convolution-estimate,.convolution-message,.convolution-table-info,.convolution-keep-empty){font-size:var(--tas-control-text-size)!important}
+
+/* Resolution › Correction (absorption). */
+#resolutionCorrectionPane .correction-card h3{margin:0 0 calc(6px * var(--tas-density))}
+#resolutionCorrectionPane .correction-material,#resolutionCorrectionPane .correction-range{grid-template-columns:repeat(4,minmax(0,1fr));align-items:end}
+#resolutionCorrectionPane .correction-apply{display:flex;flex-direction:row;align-items:center;gap:calc(4px * var(--tas-density));padding-bottom:calc(4px * var(--tas-density))}
+#resolutionCorrectionPane .correction-apply input{width:auto;margin:0}
+#resolutionCorrectionPane .correction-summary{margin:calc(6px * var(--tas-density)) 0;white-space:pre-line}
+#resolutionCorrectionPane .correction-plot{width:100%;height:calc(320px * var(--tas-density))}
+#resolutionCorrectionPane:has(#corrSource option[value="cif"]:checked) .corr-formula-field{display:none}

@@ -14,27 +14,10 @@ function canonicalOrientationMode(rl, rawMode=null){
   // every calculation uses the standard orientation ki ⟂ U until an S1 is
   // entered.
   if(mode==='bragg') return String($('refs1')?.value??'').trim()==='' ? 'perpU' : 'bragg';
-  if(mode==='perpU' || mode==='perpV') return mode;
-  if(mode!=='parallelU' && mode!=='parallelV') return mode;
-
-  const U=[num('Uh'),num('Uk'),num('Ul')];
-  const V=[num('Vh'),num('Vk'),num('Vl')];
-  const qU=hklToQ(rl,U), qV=hklToQ(rl,V);
-  const u2=dot(qU,qU), v2=dot(qV,qV);
-  if(!(u2>1e-20) || !(v2>1e-20)) return mode;
-
-  const perpToU=sub(qV,scale(qU,dot(qV,qU)/u2)); // entered V side
-  const perpToV=sub(qU,scale(qV,dot(qU,qV)/v2)); // entered U side
-  if(norm(perpToU)<=1e-12 || norm(perpToV)<=1e-12) return mode;
-
-  const parallelAxis=normalize(mode==='parallelU' ? qU : qV);
-  const equivalentPerpAxis=normalize(mode==='parallelU' ? perpToV : perpToU);
-
-  // Collapse only when the two labels really are the same directed physical
-  // orientation. Non-orthogonal U/V cases remain distinct.
-  if(dot(parallelAxis,equivalentPerpAxis) > 1-1e-10){
-    return mode==='parallelU' ? 'perpV' : 'perpU';
-  }
+  // ki ∥ U (V) is U (V) along ki; ki ⟂ U (V) is U (V) on the side of Q
+  // (its virtual Bragg reflection is reached by turning θ).  For
+  // perpendicular U and V, ki ∥ U is ki ⟂ V for one scattering sense only
+  // (and ki ∥ V is ki ⟂ U for the other), so the modes are kept as entered.
   return mode;
 }
 

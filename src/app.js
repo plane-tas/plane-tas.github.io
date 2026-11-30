@@ -356,7 +356,7 @@ setupTasConventionUI();
 
 
 
-let prepareToolboxUI, bindToolboxUI, updateAbsorptionCalculator;
+let prepareToolboxUI, bindToolboxUI, updateAbsorptionCalculator, neutronManualAttenuationSummary;
 
 
 // Resolve orientation labels to a canonical physical orientation before any
@@ -834,7 +834,8 @@ document.querySelector('.sidebar').addEventListener('change',()=>saveLeftPanelSt
 ({
   prepareToolboxUI,
   bindToolboxUI,
-  updateAbsorptionCalculator
+  updateAbsorptionCalculator,
+  neutronManualAttenuationSummary
 }=createToolboxUI({
   $, num, checkedValue,
   getSelectedCifStructure:()=>selectedCifStructure,
@@ -908,7 +909,9 @@ document.querySelector('.sidebar').addEventListener('change',()=>saveLeftPanelSt
   inferOutOfPlaneHKL, latticeParams,
   linspace, markResolutionScanDirty, norm, num, parseNumericValue, powderS2ForQAtHW,
   propagationVectorIndices, rad2deg,
-  scheduleRecalc, selectedS1Sign, selectedTasSense, tasConvention, tasConventionFromLegacyUiSense, userFacingTasMessage
+  scheduleRecalc, selectedS1Sign, selectedTasSense, tasConvention, tasConventionFromLegacyUiSense, userFacingTasMessage,
+  getSelectedCifStructure:()=>selectedCifStructure,
+  attenuationSummary:(...args)=>neutronManualAttenuationSummary(...args)
 }));
 
 ({

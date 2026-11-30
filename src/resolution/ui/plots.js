@@ -117,7 +117,8 @@ function resolutionWidthsHtml(r,unitMode,lc){
   return `<b>Resolution</b> δQ//${fmtAxis(ax.U)}=${d.U.toFixed(4)} (${d.Ucoh.toFixed(4)}) ${qUnit}, `+
     `δQ//${fmtAxis(ax.V)}=${d.V.toFixed(4)} (${d.Vcoh.toFixed(4)}) ${qUnit}, `+
     `δQ//${fmtAxis(ax.W)}=${d.W.toFixed(4)} (${d.Wcoh.toFixed(4)}) ${qUnit}`+
-    (r.diffraction ? '' : `, δħω=${d.E.toFixed(4)} (${d.Ecoh.toFixed(4)}) meV`);
+    (r.diffraction ? '' : `, δħω=${d.E.toFixed(4)} (${d.Ecoh.toFixed(4)}) meV`)+
+    (r.absorption?.applied ? `; absorption: transmission A=${r.absorption.A.toPrecision(3)}` : '');
 }
 // Plotly's built-in double-click "reset" returns to the axis ranges of the
 // plot's first draw (an earlier point), which looks like a random scale.

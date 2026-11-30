@@ -8,6 +8,7 @@
 // The parts are in convolution-settings / -table / -calc / -maps / -scan /
 // -csv.js; they share the object state and find each other's functions in fns.
 import {applyWhileTyping} from '../core/live-entry.js';
+import {CORRECTION_ENABLED} from '../resolution/ui/correction.js';
 import {fmt} from './convolution-legend.js';
 import {enableWithPlot} from '../core/plot-bound-button.js';
 import {installConvolutionSettings} from './convolution-settings.js';
@@ -111,13 +112,18 @@ export function createConvolutionUI(deps){
   }
   // persist: false when the pane is changed by the app (Convolution not
   // available for the instrument), not by the user: the saved choice stays.
+  // Panes: simulation, convolution, correction.
+  const PANES={simulation:['resolutionTabSimulation','resolutionSimulationPane'],convolution:['resolutionTabConvolution','resolutionConvolutionPane'],...(CORRECTION_ENABLED ? {correction:['resolutionTabCorrection','resolutionCorrectionPane']} : {})};
+  const currentPane=()=>Object.keys(PANES).find(k=>$(PANES[k][0])?.classList.contains('active'))||'simulation';
   function showPane(name,{persist=true}={}){
+    if(!PANES[name]) name='simulation';
     const conv=name==='convolution';
-    $('resolutionSimulationPane').hidden=conv;
-    $('resolutionConvolutionPane').hidden=!conv;
-    for(const [id,on] of [['resolutionTabSimulation',!conv],['resolutionTabConvolution',conv]]){
-      $(id)?.classList.toggle('active',on); $(id)?.setAttribute('aria-selected',String(on));
+    for(const [key,[tab,pane]] of Object.entries(PANES)){
+      const on=key===name;
+      if($(pane)) $(pane).hidden=!on;
+      $(tab)?.classList.toggle('active',on); $(tab)?.setAttribute('aria-selected',String(on));
     }
+    if(name==='correction') document.dispatchEvent(new CustomEvent('plane-tas:correction-shown'));
     if(conv && $('method')) for(const id of ['convMethod2D','convMethod1D']) if($(id)) $(id).value=$('method').value;
     if(persist) try{ localStorage.setItem('plane-tas-resolution-pane',name); }catch(_e){}
     requestAnimationFrame(()=>{ fitHeight(); resizePlots(); fns.renderTableRows(); });
@@ -125,8 +131,9 @@ export function createConvolutionUI(deps){
   function bindConvolutionUI(){
     $('resolutionTabSimulation')?.addEventListener('click',()=>showPane('simulation'));
     $('resolutionTabConvolution')?.addEventListener('click',()=>showPane('convolution'));
+    $('resolutionTabCorrection')?.addEventListener('click',()=>showPane('correction'));
     let saved='simulation'; try{ saved=localStorage.getItem('plane-tas-resolution-pane')||'simulation'; }catch(_e){}
-    showPane(saved==='convolution' ? 'convolution' : 'simulation');
+    showPane(PANES[saved] ? saved : 'simulation');
     for(const b of document.querySelectorAll('[data-conv-tab]')) b.addEventListener('click',()=>showConvTab(b.dataset.convTab));
     let tab='2d'; try{ tab=localStorage.getItem('plane-tas-convolution-tab')||'2d'; }catch(_e){}
     showConvTab(tab);
@@ -144,14 +151,14 @@ export function createConvolutionUI(deps){
     const heads=()=>setTimeout(fns.updateRangeHeads,0);
     for(const ev of ['input','change']) document.addEventListener(ev,e=>{ if(HEAD_IDS.has(e.target?.id) || e.target?.id==='cifFileInput') heads(); });
     $('resolutionTabConvolution')?.addEventListener('click',heads);
-    // Convolution available or not (instrument-setup.js, on every instrument
-    // sync; at start-up also for the first instrument of the list, before
-    // the saved one): Simulation while it is not, else the user's last
-    // choice.  The saved choice is not changed.
+    // Convolution (and Correction) available or not (instrument-setup.js, on
+    // every instrument sync; at start-up also for the first instrument of
+    // the list, before the saved one): Simulation while they are not, else
+    // the user's last choice.  The saved choice is not changed.
     document.addEventListener('plane-tas:convolution-available',e=>{
       let saved='simulation'; try{ saved=localStorage.getItem('plane-tas-resolution-pane')||'simulation'; }catch(_e){}
-      const want=e.detail && saved==='convolution' ? 'convolution' : 'simulation';
-      const now=$('resolutionTabConvolution')?.classList.contains('active') ? 'convolution' : 'simulation';
+      const want=e.detail && PANES[saved] ? saved : 'simulation';
+      const now=currentPane();
       if(want===now) return;
       showPane(want,{persist:false});
       if(want==='convolution') heads();

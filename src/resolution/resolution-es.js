@@ -85,11 +85,7 @@ function samplePoints(sample){
     for(const a of g1) for(const b of g2) for(const c of g3)
       pts.push([0,1,2].map(i=>a*L1*e1[i]+b*L2*e2[i]+c*L3*e3[i]));
   }else{
-    const n=17, R=sample.diameter/2, L=sample.length, ax=sample.axis;
-    // Two directions across the axis (x, y for a vertical axis).
-    const h=Math.abs(ax[0])<0.9 ? [1,0,0] : [0,1,0], d=h[0]*ax[0]+h[1]*ax[1]+h[2]*ax[2];
-    const p1n=h.map((x,i)=>x-d*ax[i]), l1=Math.hypot(...p1n), p1=p1n.map(x=>x/l1);
-    const p2=[ax[1]*p1[2]-ax[2]*p1[1],ax[2]*p1[0]-ax[0]*p1[2],ax[0]*p1[1]-ax[1]*p1[0]];
+    const n=17, R=sample.diameter/2, L=sample.length, ax=sample.axis, [p1,p2]=across(ax);
     const gz=grid(9);
     dV=4*R*R*L/(n*n*9);
     for(let a=0;a<n;a++) for(let b=0;b<n;b++){
@@ -100,6 +96,13 @@ function samplePoints(sample){
   }
   return {pts,dV,lRef:sample.lRef};
 }
+// Two unit vectors across the axis ax (x, y for a vertical axis).
+function across(ax){
+  const h=Math.abs(ax[0])<0.9 ? [1,0,0] : [0,1,0], d=h[0]*ax[0]+h[1]*ax[1]+h[2]*ax[2];
+  const p1n=h.map((x,i)=>x-d*ax[i]), l1=Math.hypot(...p1n), p1=p1n.map(x=>x/l1);
+  return [p1,[ax[1]*p1[2]-ax[2]*p1[1],ax[2]*p1[0]-ax[0]*p1[2],ax[0]*p1[1]-ax[1]*p1[0]]];
+}
+const sampleVolume=s=>s.shape==='box' ? s.edges.reduce((v,[,L])=>v*L,1) : Math.PI*s.diameter*s.diameter/4*s.length;
 
 // Integrate the k-like variables (kIdx) of exp(−uᵀQu) at fixed r:
 // ∫ = π^{n/2} / sqrt(det Qkk) · exp(−rᵀPr); mean of k = −Qkk⁻¹ Qkr r.
@@ -111,11 +114,96 @@ function reduce(Q,kIdx){
   const mean=matmul(Qi,Qkr).map(row=>row.map(x=>-x));
   return {Qi,P,mean,lnNorm:kIdx.length/2*Math.log(Math.PI)-0.5*logAbsDet(Qkk)};
 }
-const wsum=(pts,P)=>{
+// Weights exp(−rᵀPr) of the points, times att[n] when given.
+const wsum=(pts,P,att=null)=>{
   let W=0, m=[0,0,0]; const ws=[];
-  for(const r of pts){ const w=Math.exp(-r.reduce((s,ri,i)=>s+ri*P[i].reduce((t,pij,j)=>t+pij*r[j],0),0)); ws.push(w); W+=w; m=m.map((x,i)=>x+w*r[i]); }
+  pts.forEach((r,n)=>{ const w=Math.exp(-r.reduce((s,ri,i)=>s+ri*P[i].reduce((t,pij,j)=>t+pij*r[j],0),0))*(att ? att[n] : 1); ws.push(w); W+=w; m=m.map((x,i)=>x+w*r[i]); });
   return {W,ws,m:m.map(x=>x/(W||1))};
 };
+
+// Absorption.  Path from a point r of the sample to its surface along the
+// unit vector d (frame of ki); box: edges [unit vector, length]; cylinder:
+// axis, diameter, length.
+function exitPath(sample,r,d){
+  let t=Infinity;
+  if(sample.shape==='box'){
+    for(const [e,L] of sample.edges){
+      const a=r[0]*e[0]+r[1]*e[1]+r[2]*e[2], de=d[0]*e[0]+d[1]*e[1]+d[2]*e[2];
+      if(Math.abs(de)>1e-12) t=Math.min(t,((de>0 ? L/2 : -L/2)-a)/de);
+    }
+  }else{
+    const ax=sample.axis, R=sample.diameter/2, h=sample.length/2;
+    const ra=r[0]*ax[0]+r[1]*ax[1]+r[2]*ax[2], da=d[0]*ax[0]+d[1]*ax[1]+d[2]*ax[2];
+    if(Math.abs(da)>1e-12) t=Math.min(t,((da>0 ? h : -h)-ra)/da);
+    const rp=r.map((x,i)=>x-ra*ax[i]), dp=d.map((x,i)=>x-da*ax[i]);
+    const A=dp[0]*dp[0]+dp[1]*dp[1]+dp[2]*dp[2], Bq=2*(rp[0]*dp[0]+rp[1]*dp[1]+rp[2]*dp[2]), C=rp[0]*rp[0]+rp[1]*rp[1]+rp[2]*rp[2]-R*R;
+    if(A>1e-15){ const disc=Bq*Bq-4*A*C; if(disc>=0) t=Math.min(t,(-Bq+Math.sqrt(disc))/(2*A)); }
+  }
+  return Math.max(0,t);
+}
+// Chord of the line p0 + t d through the sample: [t0, t1] or null.
+function chord(sample,p0,d){
+  let t0=-Infinity, t1=Infinity;
+  const slab=(a,da,half)=>{
+    if(Math.abs(da)<1e-12){ if(Math.abs(a)>half) t0=Infinity; return; }
+    const u=(-half-a)/da, v=(half-a)/da;
+    t0=Math.max(t0,Math.min(u,v)); t1=Math.min(t1,Math.max(u,v));
+  };
+  const dotv=(x,y)=>x[0]*y[0]+x[1]*y[1]+x[2]*y[2];
+  if(sample.shape==='box') for(const [e,L] of sample.edges) slab(dotv(p0,e),dotv(d,e),L/2);
+  else{
+    const ax=sample.axis, R=sample.diameter/2;
+    slab(dotv(p0,ax),dotv(d,ax),sample.length/2);
+    const ra=dotv(p0,ax), da=dotv(d,ax), rp=p0.map((x,i)=>x-ra*ax[i]), dp=d.map((x,i)=>x-da*ax[i]);
+    const A=dotv(dp,dp), Bq=2*dotv(rp,dp), C=dotv(rp,rp)-R*R;
+    if(A<1e-15){ if(C>0) t0=Infinity; }
+    else{ const disc=Bq*Bq-4*A*C; if(disc<0) t0=Infinity; else{ const q=Math.sqrt(disc); t0=Math.max(t0,(-Bq-q)/(2*A)); t1=Math.min(t1,(-Bq+q)/(2*A)); } }
+  }
+  return t1>t0 ? [t0,t1] : null;
+}
+// Points of an absorbing sample (frame of ki) with weights q such that
+// Σ q f(r) ≈ ∫_V exp(−μi Lin − μf Lout) f(r) dV: rays along ki on a grid
+// across the beam, and on each ray points spaced as the incident beam
+// decays (importance sampling of exp(−μi t) from where it enters), so
+// that the thin layer that scatters in a strongly absorbing sample is
+// resolved for any μ.  Lout along kf (at phi0 from ki in the plane); μ in 1/m.
+function absorbingPoints(sample,phi0,muI,muF,{ny=31,nz=11,nk=8}={}){
+  const corners=[];
+  if(sample.shape==='box'){
+    const [[e1,L1],[e2,L2],[e3,L3]]=sample.edges;
+    for(const a of [-0.5,0.5]) for(const b of [-0.5,0.5]) for(const c of [-0.5,0.5]) corners.push([0,1,2].map(i=>a*L1*e1[i]+b*L2*e2[i]+c*L3*e3[i]));
+  }else{
+    const ax=sample.axis, R=sample.diameter/2, [p1,p2]=across(ax);
+    for(const c of [-0.5,0.5]) for(let k=0;k<36;k++){ const t=2*Math.PI*k/36; corners.push([0,1,2].map(i=>R*Math.cos(t)*p1[i]+R*Math.sin(t)*p2[i]+c*sample.length*ax[i])); }
+  }
+  const ys=corners.map(c=>c[1]), zs=corners.map(c=>c[2]);
+  const y0=Math.min(...ys), y1=Math.max(...ys), z0=Math.min(...zs), z1=Math.max(...zs);
+  const dy=(y1-y0)/ny, dz=(z1-z0)/nz, dA=dy*dz, ki=[1,0,0], out=[Math.cos(phi0),Math.sin(phi0),0];
+  const pts=[], q=[];
+  let vRays=0;
+  for(let a=0;a<ny;a++) for(let b=0;b<nz;b++){
+    const p0=[0,y0+(a+0.5)*dy,z0+(b+0.5)*dz], c=chord(sample,p0,ki);
+    if(!c) continue;
+    const len=c[1]-c[0], f=muI*len>1e-9 ? -Math.expm1(-muI*len) : 0;
+    vRays+=dA*len;
+    const mass=muI*len>1e-9 ? f/muI : len;            // ∫0^len exp(−μi t) dt
+    for(let k=0;k<nk;k++){
+      const u=(k+0.5)/nk, t=muI*len>1e-9 ? -Math.log1p(-u*f)/muI : u*len;
+      const r=[p0[0]+c[0]+t,p0[1],p0[2]];
+      pts.push(r); q.push(dA*mass/nk*Math.exp(-muF*exitPath(sample,r,out)));
+    }
+  }
+  // The rays hold the volume vRays of the grid across the beam: scaled to the
+  // volume of the sample (no absorption: exactly the volume).
+  const s=vRays>0 ? sampleVolume(sample)/vRays : 0;
+  return {pts,q:q.map(x=>x*s)};
+}
+// Transmission of the sample for scattering from ki to kf, averaged over its
+// volume (uniform illumination; the usual absorption factor A).
+export function sampleTransmission(sample,phi0,muI,muF){
+  const {q}=absorbingPoints(sample,phi0,muI,muF);
+  return q.reduce((s,x)=>s+x,0)/sampleVolume(sample);
+}
 
 // p: {ki, kf, thetaM, thetaA, phi0 (rad: 2θS), L0..L3, source / crystal /
 // detector sizes, focusing, mosaic and collimator FWHM, sample}, B: the 4×6
@@ -128,8 +216,14 @@ export function eckoldSobolev(p,B){
   addArm(Q,inc,incVars); addArm(Qinc,inc,incVars); addArm(Q,ana,anaVars(p.phi0));
 
   const all=reduce(Q,[KX_I,KY_I,KZ_I,KX_F,KY_F,KZ_F,AUX_I,AUX_F]);
-  const {pts,dV,lRef}=samplePoints(p.sample);
-  const {W,ws,m}=wsum(pts,all.P);
+  // The uniform grid of the sample; with absorption (p.absorption = {muI,
+  // muF} in 1/m) the points and weights of absorbingPoints, which weight
+  // each point by the attenuation of the incident and scattered beams.
+  const grid=samplePoints(p.sample), {dV,lRef}=grid;
+  const ab=p.absorption ? absorbingPoints(p.sample,p.phi0,p.absorption.muI,p.absorption.muF) : null;
+  const pts=ab ? ab.pts : grid.pts;
+  const {W,ws,m}=wsum(pts,all.P,ab ? ab.q : null);
+  const Wvol=ab ? W : W*dV;                            // ∫ (weight) dV
   if(!(W>0)) throw new Error('Not calculable: the sample is outside the beam.');
   // Second moments of the scattering point (weighted by the intensity it
   // gives), then of (Q, ħω): the spread of a point's resolution plus the
@@ -159,10 +253,10 @@ export function eckoldSobolev(p,B){
   try{
     const kAll=[KX_I,KY_I,KZ_I,KX_F,KY_F,KZ_F,AUX_I,AUX_F], kInc=[KX_I,KY_I,KZ_I,AUX_I];
     const incR=reduce(Qinc,kInc);
-    const Wi=wsum(pts,incR.P).W;
+    const Wi=wsum(grid.pts,incR.P).W;
     const Pyz=[[incR.P[1][1],incR.P[1][2]],[incR.P[2][1],incR.P[2][2]]];
     const beam=Math.PI/Math.sqrt(Pyz[0][0]*Pyz[1][1]-Pyz[0][1]*Pyz[1][0]);   // ∫ Wi dy dz / ∫ Wi dk
-    const lnT=all.lnNorm-incR.lnNorm+Math.log(W/Wi)+Math.log(Wi*dV/(lRef*beam));
+    const lnT=all.lnNorm-incR.lnNorm+Math.log(Wvol/(lRef*beam));
     const lim={...p,wSource:Infinity,hSource:Infinity,wMono:Infinity,hMono:Infinity,wAna:Infinity,hAna:Infinity,
       wDet:Infinity,hDet:Infinity,invRhoM:0,invRhoMv:0,invRhoA:0,invRhoAv:0,...p.cnColl};
     const Ql=zeros(NU,NU), Qlinc=zeros(NU,NU);

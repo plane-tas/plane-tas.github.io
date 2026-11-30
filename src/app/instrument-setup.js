@@ -734,8 +734,8 @@ function syncResolutionModeControls({release=false}={}){
   }
   // coll4Type is a fixed (Soller) selector.
   if($('coll4Type')) $('coll4Type').disabled=true;
-  const conv=$('resolutionTabConvolution');
-  if(conv){
+  for(const conv of [$('resolutionTabConvolution'),$('resolutionTabCorrection')]){
+    if(!conv) continue;
     conv.disabled=elastic; conv.title=elastic ? 'Not available for elastic-only modes (no analyzer, 4-circle).' : '';
   }
   // Resolution › Simulation while Convolution is unavailable; the user's

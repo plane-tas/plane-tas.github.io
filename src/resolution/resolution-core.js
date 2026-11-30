@@ -4,7 +4,7 @@ import {
   det3, dot, norm, cross, normalize, eigSym2, logAbsDet
 } from '../core/matrix.js';
 import {OUT_OF_PLANE_TOLERANCE_DEG, RL_calc, UB_calc} from '../core/tas-core.js';
-import {eckoldSobolev} from './resolution-es.js';
+import {eckoldSobolev, sampleTransmission} from './resolution-es.js';
 
 const PI=Math.PI;
 const D2R=PI/180;
@@ -398,6 +398,31 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
   const term=inverse(add(G,matmul(matmul(transpose(C),F),C)));
   const HF=matmul(matmul(A,term),transpose(A));
   let Minv, lnH=null, lnHmon=null, esRelative=null;
+  // Sample (sampleShapeGeometry) in the frame of ki: Q at the angle phi from
+  // ki in the plane, z vertical (Eckold-Sobolev, absorption).
+  const sampleInKi=()=>{
+    const qOutS=Qsample[2], qPlane=[Qsample[0],Qsample[1],0];
+    if(Math.abs(qOutS)>1e-8*Math.max(qnorm,1)) throw new Error('Q is out of the U–V plane.');
+    const ex=normalize(qPlane), ey=normalize(cross([0,0,1],ex));
+    const toKi=v=>{ const a=dot(v,ex), b=dot(v,ey); return [a*cosd(phi)-b*sind(phi),a*sind(phi)+b*cosd(phi),v[2]]; };
+    return sampleShape.shape==='box'
+      ? {shape:'box',edges:sampleShape.edges.map(([e,L])=>[toKi(e),L]),lRef:sampleShape.lRef}
+      : {shape:'cylinder',axis:toKi(sampleShape.axis),diameter:sampleShape.diameter,length:sampleShape.length,lRef:sampleShape.lRef};
+  };
+  // Absorption (geom.absorption: attenuation coefficient mu (1/cm) tabulated
+  // against the wavelength lambda (Å), and apply): mu at ki and kf and the
+  // transmission A of the sample (volume average).  Applied, it weights the
+  // points of the sample in Eckold-Sobolev (resolution and intensity) and
+  // multiplies the Cooper-Nathans and Popovici intensities by A.
+  let absorption=null;
+  const abs=geom.absorption;
+  if(abs && Array.isArray(abs.lambda) && abs.lambda.length>1 && Array.isArray(abs.mu) && !fourCircle){
+    const muI=attenuationAt(abs,2*PI/ki), muF=attenuationAt(abs,2*PI/kf);
+    if(Number.isFinite(muI) && Number.isFinite(muF)){
+      const A=sampleTransmission(sampleInKi(),2*thetaS*D2R,muI*100,muF*100);
+      absorption={muI,muF,A,applied:!!abs.apply};
+    }
+  }
   if(method==='Popovici'){
     // Shape matrices hold second moments <x^2> of uniform distributions
     // (Popovici 1975, App. 3), all in metres:
@@ -482,13 +507,7 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
     const sinMa=Math.abs(sind(thetaM)), sinAa=Math.abs(sind(thetaA));
     // Sample (sampleShapeGeometry) in the frame of ki: Q at the angle phi
     // from ki in the plane, z vertical.
-    const qOutS=Qsample[2], qPlane=[Qsample[0],Qsample[1],0];
-    if(Math.abs(qOutS)>1e-8*Math.max(qnorm,1)) throw new Error('Q is out of the U–V plane.');
-    const ex=normalize(qPlane), ey=normalize(cross([0,0,1],ex));
-    const toKi=v=>{ const a=dot(v,ex), b=dot(v,ey); return [a*cosd(phi)-b*sind(phi),a*sind(phi)+b*cosd(phi),v[2]]; };
-    const sample=sampleShape.shape==='box'
-      ? {shape:'box',edges:sampleShape.edges.map(([e,L])=>[toKi(e),L]),lRef:sampleShape.lRef}
-      : {shape:'cylinder',axis:toKi(sampleShape.axis),diameter:sampleShape.diameter,length:sampleShape.length,lRef:sampleShape.lRef};
+    const sample=sampleInKi();
     const es=eckoldSobolev({ki,kf,thetaM:thetaM*D2R,thetaA:thetaA*D2R,phi0:2*thetaS*D2R,L0,L1,L2,L3,
       wSource:size(beam_width),hSource:size(beam_height),wMono:size(numMh*mono_width),hMono:size(numMv*mono_height),
       wAna:size(numAh*ana_width),hAna:size(numAv*ana_height),wDet:size(det_width),hDet:size(det_height),
@@ -501,7 +520,8 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
       b1:coll(div1v,'v1'),b2:coll(div2v,'v2'),b3:coll(div3v,'v3'),b4:coll(div4v,'v4'),sample,
       // Collimators of the Cooper-Nathans limit (as in the Cooper-Nathans
       // calculation: a blank slot takes the divergence of the geometry).
-      cnColl:{a1:fw(alpha1),a2:fw(alpha2),a3:fw(alpha3),a4:fw(alpha4),b1:fw(beta1),b2:fw(beta2),b3:fw(beta3),b4:fw(beta4)}},B);
+      cnColl:{a1:fw(alpha1),a2:fw(alpha2),a3:fw(alpha3),a4:fw(alpha4),b1:fw(beta1),b2:fw(beta2),b3:fw(beta3),b4:fw(beta4)},
+      absorption:absorption?.applied ? {muI:absorption.muI*100,muF:absorption.muF*100} : null},B);
     Minv=es.Minv; esRelative=es.relative;
   } else if(method==='Cooper-Nathans'){
     if(AHF){
@@ -534,6 +554,7 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
     const Ra=kf*kf*kf/Math.abs(tand(thetaA));
     let v=Ra*PI/(2*Math.abs(sind(thetaA)))*Math.exp(lr)*kf;
     if(method==='Eckold-Sobolev') v=esRelative===null ? NaN : v*esRelative;
+    else if(absorption?.applied) v*=absorption.A;
     prefactor=Number.isFinite(v) ? v : null;
   }catch(_e){ prefactor=null; }
 
@@ -557,7 +578,19 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
   return {...resolutionFrames(RM,lc,rl,UB,Qsample,qnorm,hkl,unitMode),
     scans:scanWidths(RM,{thetaS,phi},{Ei,Ef}),
     angles:{A1,A2,A3,thetaM,thetaS,thetaA,phi}, energies:{Ei,Ef}, UB,
-    collimation3:{radial:radial3,fwhmArcmin:radial3FwhmArcmin}, prefactor};
+    collimation3:{radial:radial3,fwhmArcmin:radial3FwhmArcmin}, prefactor, absorption};
+}
+// Attenuation coefficient (1/cm) at the wavelength lambda (Å), linear in the
+// table {lambda (increasing), mu}; outside it, the end values.
+export function attenuationAt(table,lambda){
+  const L=table.lambda, M=table.mu, n=L.length;
+  if(!(lambda>0)) return NaN;
+  if(lambda<=L[0]) return Number(M[0]);
+  if(lambda>=L[n-1]) return Number(M[n-1]);
+  let lo=0, hi=n-1;
+  while(hi-lo>1){ const mid=(lo+hi)>>1; if(L[mid]<=lambda) lo=mid; else hi=mid; }
+  const t=(lambda-L[lo])/(L[hi]-L[lo]);
+  return Number(M[lo])+(Number(M[hi])-Number(M[lo]))*t;
 }
 
 // Widths, ellipses and the display frames (U-based, lattice, Q) of a local
