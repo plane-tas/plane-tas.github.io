@@ -428,6 +428,9 @@ function restoreRightPanelState(){
       }else el.value=String(value);
     }
     updateCalcMode();
+    // Sample directions saved as H K L (before the angles): converted by the
+    // Resolution inputs with the restored lattice and U, V.
+    document.dispatchEvent(new CustomEvent('plane-tas:legacy-sample-hkl',{detail:{values:saved.values}}));
     return true;
   }finally{restoringRightPanel=false;}
 }
@@ -569,6 +572,9 @@ function restoreGlobalUIState(){
     updateCalcMode(); updateModeVisibility(); updateOrientationReferenceUI();
     for(const slot of darkAssetSlots()) updateDarkReferenceUI(slot);
     updateBackgroundSelectAvailability();
+    // Sample directions saved as H K L: converted with the lattice and U, V
+    // restored here (see restoreRightPanelState).
+    document.dispatchEvent(new CustomEvent('plane-tas:legacy-sample-hkl',{detail:{values:saved.controls}}));
     return true;
   }finally{ restoringGlobalUI=false; }
 }

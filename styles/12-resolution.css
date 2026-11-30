@@ -306,10 +306,16 @@ details summary{cursor:pointer}
 #resolutionPanel .size-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 /* Sample: four columns for both shapes, the first wider as for the detector
    (the cylinder leaves the last one empty), then the direction: a header
-   H | K | L and the row label | H | K | L. */
+   θ | φ and the row label | θ | φ. */
 #resolutionPanel .size-grid-sample,#resolutionPanel .size-grid-sample-direction{grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr))}
 #resolutionPanel .size-grid-sample+.size-grid-sample-direction{margin-top:0}
 #resolutionPanel .sample-direction-label{align-self:center;margin-bottom:calc(4px * var(--tas-density))}
+/* Sample orientation: view buttons and the figure (drag to rotate). */
+#resolutionPanel .sample-orientation{margin-top:calc(2px * var(--tas-density))}
+#resolutionPanel .sample-orientation-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(4px * var(--tas-density));margin-bottom:calc(2px * var(--tas-density))}
+#resolutionPanel .sample-orientation-buttons button{min-width:0;padding:0 2px}
+#resolutionPanel .sample-orientation-view{display:block;width:100%;height:auto;aspect-ratio:300/190;border:1px solid #d5dbe2;border-radius:4px;background:#fff;cursor:grab;touch-action:none;user-select:none}
+#resolutionPanel .sample-orientation-view.dragging{cursor:grabbing}
 /* Detector: the shape column is wider so that "Rectangle" / "Cylinder" fit. */
 #resolutionPanel .size-grid-4{grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr))}
 #resolutionPanel .size-grid+.size-grid{margin-top:calc(6px * var(--tas-density))}

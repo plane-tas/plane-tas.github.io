@@ -55,7 +55,7 @@ export function installResolutionComparison(ctx){
   // Condition of a result, in compact columns:
   //   point "(1,0,0)\nħω=0 meV"
   //   mono  "PG(002), Ei=4.8 meV\nH: 30′, flat (1)\nV: 30′, focusing (7)" (mosaic, blades), ana (same, with Ef)
-  //   sample "Cuboid W1×H2×T1 cm\nThickness ∥ (1 0 0)" / "Cylinder ⌀1×L2 cm\nLength ∥ (0 0 1)"
+  //   sample "Cuboid W2×H2×T0.5 cm\nMount θ=90°, φ=0°" / "Cylinder ⌀1×L2 cm\nMount θ=0°, φ=0°"
   //   col   "H: 40-999-244(R)-999,\nV: 120-120-120-120"
   // ((R): radial 3rd collimator, the value being its equivalent divergence;
   // SM(m): supermirror guide of m-value m).
@@ -69,23 +69,21 @@ export function installResolutionComparison(ctx){
   const senseText=()=>selectedTasSense();
   const crystalText=id=>{ const el=$(id); return el?.selectedOptions?.[0]?.text || el?.value || '?'; };
   const energyText=v=>{ const n=Number(v); return Number.isFinite(n) ? String(Number(n.toFixed(3))) : '?'; };
-  // Sample shape and the direction used (blank: U for the cuboid thickness,
-  // W for the cylinder length), e.g. "Cuboid W1×H2×T1 cm\nThickness ∥ (1 0 0)".
+  // Sample shape and its direction (polar angles from Z and X), e.g.
+  // "Cuboid W2×H2×T0.5 cm\nMount θ=90°, φ=0°" (cuboid normal, cylinder axis).
   const hklText=v=>`(${v.map(x=>{ const n=Number(x); return Number.isFinite(n) ? String(Number(n.toPrecision(6))) : '?'; }).join(' ')})`;
-  const sampleInfo=entry=>{
+  const angleText=v=>String(Number(Number(v).toFixed(2)));
+  const sampleInfo=()=>{
     const raw=id=>String($(id)?.value??'').trim();
     const cyl=$('sampleShape')?.value==='cylinder';
-    const tag=cyl ? 'A' : 'N', ids=['h','k','l'].map(c=>`sample${tag}${c}`);
-    const blank=ids.every(id=>raw(id)==='');
-    const lc=entry?.lc;
-    const dir=blank ? (cyl ? lc?.sv3 : lc?.sv1) : ids.map(id=>raw(id)===''?0:Number(raw(id)));
-    return {cyl,blank,dir:Array.isArray(dir) ? dir : null,size:id=>raw(id)||'blank'};
+    const [theta,phi]=fn.sampleAngles(cyl ? 'A' : 'N');
+    return {cyl,theta,phi,size:id=>raw(id)||'blank'};
   };
-  const sampleCell=entry=>{
-    const s=sampleInfo(entry), d=s.dir ? hklText(s.dir) : '?';
+  const sampleCell=()=>{
+    const s=sampleInfo(), d=`θ=${angleText(s.theta)}°, φ=${angleText(s.phi)}°`;
     return s.cyl
-      ? `Cylinder ⌀${s.size('sampleDcm')}×L${s.size('sampleHcm')} cm\nLength ∥ ${d}`
-      : `Cuboid W${s.size('sampleVcm')}×H${s.size('sampleHcm')}×T${s.size('sampleUcm')} cm\nThickness ∥ ${d}`;
+      ? `Cylinder ⌀${s.size('sampleDcm')}×L${s.size('sampleHcm')} cm\nMount ${d}`
+      : `Cuboid W${s.size('sampleVcm')}×H${s.size('sampleHcm')}×T${s.size('sampleUcm')} cm\nMount ${d}`;
   };
   const currentCondition=(entry)=>{
     const value=id=>{ const raw=String($(id)?.value??'').trim(); return raw==='' ? 'blank' : raw; };
@@ -119,7 +117,7 @@ export function installResolutionComparison(ctx){
     const raw=id=>{ const v=String($(id)?.value??'').trim(); return v==='' ? 'blank' : v; };
     // Everything else the calculation uses (Save CSV only): lattice, U, V,
     // distances, sizes and shapes, sample, crystal d-spacings.
-    const s=sampleInfo(entry), lc=entry?.lc;
+    const s=sampleInfo(), lc=entry?.lc;
     const extra={
       lattice:['a','b','c','alpha','beta','gamma'].map(raw),
       U:lc?.sv1 ? hklText(lc.sv1) : '', V:lc?.sv2 ? hklText(lc.sv2) : '',
@@ -130,7 +128,7 @@ export function installResolutionComparison(ctx){
       sample:{shape:s.cyl ? 'cylinder' : 'cuboid',
         W:s.cyl ? '' : raw('sampleVcm'), H:s.cyl ? '' : raw('sampleHcm'), T:s.cyl ? '' : raw('sampleUcm'),
         D:s.cyl ? raw('sampleDcm') : '', L:s.cyl ? raw('sampleHcm') : '',
-        dir:s.dir ? hklText(s.dir) : '', dirBlank:s.blank, mosaic:[raw('mosSamH'),raw('mosSamV')]},
+        theta:angleText(s.theta), phi:angleText(s.phi), mosaic:[raw('mosSamH'),raw('mosSamV')]},
       d:[raw('dMono'),raw('dAna')]
     };
     const focus=(check,blades,mosaic)=>({mosaic:raw(mosaic),focus:$(check)?.checked ? 'focusing' : 'flat',blades:raw(blades)});
@@ -830,7 +828,7 @@ export function installResolutionComparison(ctx){
       scan ? '# PLANE-TAS resolution scan (all points)' : '# PLANE-TAS resolution comparison (kept results)',
       `# widths: FWHM; unit ${unitName(k0.unit)} (energy meV); coordinates ${COORD_NAMES[k0.coords]}; ${ax[0]} ${dir(dirs.U)}, ${ax[1]} ${dir(dirs.V)}, ${ax[2]} ${dir(dirs.W)}; *_proj = projection (incoherent), *_slice = slice (coherent)`,
       '# R matrix: Q∥, Q⊥in, E, Q⊥out in Å⁻¹ and meV (R11 … R44, row by row); collimations in arcmin, (R) radial 3rd collimator (equivalent divergence), SM(m) supermirror guide; mosaic in arcmin',
-      '# sizes in cm (crystals per piece), distances in m; blank = empty entry; sample_dir = direction of the cuboid thickness or the cylinder length used (U or W when the entry is blank, sample_dir_entry)'
+      '# sizes in cm (crystals per piece), distances in m; blank = empty entry; sample_theta_deg, sample_phi_deg = cuboid normal or cylinder axis (θ from Z = W, φ from X = U towards Y, the in-plane direction perpendicular to U on the side of V)'
     ];
     const head=['no','color','instrument','sense','approximation','h','k','l','hw_meV','Ei_meV','Ef_meV'];
     for(const c of ['mono','ana']) head.push(`${c}_crystal`,`${c}_H_mosaic`,`${c}_H_focus`,`${c}_H_blades`,`${c}_V_mosaic`,`${c}_V_focus`,`${c}_V_blades`);
@@ -841,7 +839,7 @@ export function installResolutionComparison(ctx){
     head.push('mono_d_A','ana_d_A','a_A','b_A','c_A','alpha_deg','beta_deg','gamma_deg','U','V',
       'L0_m','L1_m','L2_m','L3_m','L4_m','source_shape','source_W_cm','source_H_cm',
       'mono_W_cm','mono_H_cm','mono_T_cm','ana_W_cm','ana_H_cm','ana_T_cm','det_shape','det_W_cm','det_H_cm',
-      'sample_shape','sample_W_cm','sample_H_cm','sample_T_cm','sample_D_cm','sample_L_cm','sample_dir','sample_dir_entry','sample_mosaic_H','sample_mosaic_V');
+      'sample_shape','sample_W_cm','sample_H_cm','sample_T_cm','sample_D_cm','sample_L_cm','sample_theta_deg','sample_phi_deg','sample_mosaic_H','sample_mosaic_V');
     for(const a of [ax[0],ax[1],'E',ax[2]]) head.push(`d${a}_proj`,`d${a}_slice`);
     // Motor scans through a Bragg peak (FWHM, deg).
     head.push('omega_scan_deg','theta2theta_S1_deg','theta2theta_S2_deg','chi_scan_deg');
@@ -862,7 +860,7 @@ export function installResolutionComparison(ctx){
       const sm=f.sample||{};
       row.push(...(f.d||['','']),...(f.lattice||new Array(6).fill('')),f.U??'',f.V??'',
         ...(f.L||['','','','']),f.L4??'',...(f.source||['','','']),...(f.monoSize||['','','']),...(f.anaSize||['','','']),...(f.det||['','','']),
-        sm.shape??'',sm.W??'',sm.H??'',sm.T??'',sm.D??'',sm.L??'',sm.dir??'',sm.dirBlank===undefined ? '' : (sm.dirBlank ? 'blank' : 'given'),...(sm.mosaic||['','']));
+        sm.shape??'',sm.W??'',sm.H??'',sm.T??'',sm.D??'',sm.L??'',sm.theta??'',sm.phi??'',...(sm.mosaic||['','']));
       const dif=!!k.entry.result.diffraction;
       row.push(num(d.U),num(d.Ucoh),num(d.V),num(d.Vcoh),dif?'':num(d.E),dif?'':num(d.Ecoh),num(d.W),num(d.Wcoh));
       const sc=k.entry.result.scans||{};

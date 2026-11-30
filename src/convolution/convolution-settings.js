@@ -63,7 +63,7 @@ export function installConvolutionSettings(context){
     'gm1','div1m','div1h','div1v','div2h','div2v','div3h','div3v','coll3Type','div4h','div4v',
     'dMono','mosMonoH','mosMonoV','monoHF','monoVF','monoHB','monoVB','monoWcm','monoHcm','monoTcm',
     'dAna','mosAnaH','mosAnaV','anaHF','anaVF','anaHB','anaVB','anaWcm','anaHcm','anaTcm',
-    'mosSamH','mosSamV','sampleShape','sampleUcm','sampleVcm','sampleDcm','sampleHcm','sampleNh','sampleNk','sampleNl','sampleAh','sampleAk','sampleAl',
+    'mosSamH','mosSamV','sampleShape','sampleUcm','sampleVcm','sampleDcm','sampleHcm','sampleThetaN','samplePhiN','sampleThetaA','samplePhiA',
     'L0','L1','L2','L3','srcWcm','srcHcm','sourceShape','detWcm','detHcm','detectorShape',
     'sampleSpaceGroupNumber','a','b','c','alpha','beta','gamma','Uh','Uk','Ul','Vh','Vk','Vl','unit'];
   const BOX_SETTING_IDS={'2D':[...RANGE_IDS,'convIntegration2D','convSamples2D','convGrid2D'],'1D':[...SCAN_INPUT_IDS,'convIntegration1D','convSamples1D','convGrid1D']};
@@ -125,6 +125,10 @@ export function installConvolutionSettings(context){
     if(inst.gm1!==undefined) put('coll1Type',inst.coll1Type??(yes(inst.gm1) ? 'supermirror' : 'soller'));
     if(inst.coll3Type!==undefined){ const c3=$('coll3Type'); if(c3 && c3.value!==String(inst.coll3Type)){ c3.value=String(inst.coll3Type); c3.dispatchEvent(new Event('change',{bubbles:true})); } }
     for(const [id,v] of Object.entries(set.convolution||{})) if(BOX_SETTING_IDS[dim].includes(id)) put(id,v);
+    // Sample directions written as H K L (files of the first release with
+    // them): converted to the angles with the lattice and U, V just set.
+    if(['sampleNh','sampleAh'].some(id=>inst[id]!==undefined))
+      document.dispatchEvent(new CustomEvent('plane-tas:legacy-sample-hkl',{detail:{values:inst}}));
     fns.fixChoices(); fns.showIntegration(); saveInputs(); state.bench=null; fns.scheduleEstimates();
     const f=set.dispersion?.file;
     if(f && f!==state.fileName) notes.push(`Calculated with ${f}${state.fileName ? ` (loaded: ${state.fileName})` : ''}.`);

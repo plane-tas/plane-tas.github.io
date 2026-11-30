@@ -119,38 +119,73 @@ export function inferOutOfPlaneHKL(rl, sv1, sv2){
 
 function qFromUB(UB,hkl){ return matvec(UB,hkl).map(x=>2*PI*x); }
 
+// Frame of the sample directions: X = U, Y in the scattering plane
+// perpendicular to U (on the side of V), Z = W (along U × V), in the sample
+// (UB) frame, where the scattering plane is x–y.
+export function sampleFrame(lc,rl){
+  const UB=UB_calc(lc,rl).UB, e1=normalize(qFromUB(UB,lc.sv1)), e3=[0,0,1];
+  return {UB,e1,e2:cross(e3,e1),e3};
+}
+// Direction of polar angles theta (from Z) and phi (from X towards Y),
+// degrees, in the sample frame; and back.
+export function sampleDirectionFromAngles(frame,thetaDeg,phiDeg){
+  const t=thetaDeg*D2R, p=phiDeg*D2R, c=[Math.sin(t)*Math.cos(p),Math.sin(t)*Math.sin(p),Math.cos(t)];
+  return [0,1,2].map(i=>c[0]*frame.e1[i]+c[1]*frame.e2[i]+c[2]*frame.e3[i]);
+}
+export function sampleAnglesFromVector(frame,v){
+  const u=normalize(v), x=dot(u,frame.e1), y=dot(u,frame.e2), z=dot(u,frame.e3);
+  const theta=Math.acos(Math.max(-1,Math.min(1,z)))/D2R;
+  let phi=Math.hypot(x,y)<1e-9 ? 0 : Math.atan2(y,x)/D2R;
+  return {theta,phi};
+}
+// (H K L) <-> angles, for files and settings that gave the direction as
+// H K L, and for keeping a direction when U and V are swapped.
+export function sampleAnglesFromHKL(lc,rl,hkl){
+  const f=sampleFrame(lc,rl), q=qFromUB(f.UB,hkl.map(Number));
+  if(!(norm(q)>1e-12)) return null;
+  return sampleAnglesFromVector(f,q);
+}
+export function sampleHKLFromAngles(lc,rl,thetaDeg,phiDeg){
+  const f=sampleFrame(lc,rl);
+  return matvec(inverse(f.UB),sampleDirectionFromAngles(f,thetaDeg,phiDeg));
+}
+// A direction (H K L) in frame coordinates (X, Y, Z).
+export function sampleFrameCoordinates(lc,rl,hkl){
+  const f=sampleFrame(lc,rl), q=normalize(qFromUB(f.UB,hkl.map(Number)));
+  return [dot(q,f.e1),dot(q,f.e2),dot(q,f.e3)];
+}
+
 // Sample shape in the sample frame (z along W, vertical), lengths in m.
-//  Cuboid: width (horizontal, perpendicular to the thickness), height (the
-//    third edge, vertical when the thickness is horizontal) and thickness
-//    along "Thickness ∥" (H K L, the surface normal; blank: U).  A vertical
-//    thickness (a plate lying flat) leaves the width undefined: such a plate
-//    is a cylinder.
-//  Cylinder: diameter and length along "Length ∥" (H K L; blank: W).
-// The directions are those of the reciprocal-lattice vectors (H K L), as U,
-// V and W.  horizontal / vertical: largest horizontal and total vertical
-// extent (geometric divergences); lRef: mean thickness of the horizontal
+//  Cuboid: width (horizontal, perpendicular to the normal), height (the
+//    third edge, vertical when the normal is horizontal) and thickness
+//    along the surface normal (polar angles, default theta = 90°, phi = 0°:
+//    X = U).  A vertical normal (a plate lying flat) leaves the width
+//    undefined: such a plate is a cylinder.  Default 2 × 2 × 0.5 cm.
+//  Cylinder: diameter and length along its axis (default theta = 0°: Z).
+// Angles: geom.sample_normal_angles / sample_axis_angles = [theta, phi] in
+// degrees, theta from Z and phi from X towards Y (sampleFrame).
+// horizontal / vertical: largest horizontal and total vertical extent
+// (geometric divergences); lRef: mean thickness of the horizontal
 // cross-section over its orientations (Eckold-Sobolev intensity).
 export function sampleShapeGeometry(geom,UB,lc){
   const len=(v,def)=>Number(v)>0 ? Math.max(Number(v),1e-4) : def;
-  const given=v=>Array.isArray(v) && v.some(x=>Number(x)!==0);
-  const dirOf=(hkl,label)=>{
-    const q=qFromUB(UB,hkl.map(Number));
-    if(!(norm(q)>1e-12)) throw new Error(`${label} (H K L) must not be (0 0 0).`);
-    return normalize(q);
-  };
+  const ang=(v,def)=>Array.isArray(v) && v.every(x=>Number.isFinite(Number(x))) ? v.map(Number) : def;
+  const e1=normalize(qFromUB(UB,lc.sv1)), frame={e1,e2:cross([0,0,1],e1),e3:[0,0,1]};
   const hyp=v=>Math.hypot(v[0],v[1]);
   if(geom.sample_shape==='box'){
-    const n=given(geom.sample_normal) ? dirOf(geom.sample_normal,'Thickness ∥') : normalize(qFromUB(UB,lc.sv1));
+    const [th,ph]=ang(geom.sample_normal_angles,[90,0]);
+    const n=sampleDirectionFromAngles(frame,th,ph);
     const wRaw=cross([0,0,1],n);
-    if(norm(wRaw)<1e-3) throw new Error('Thickness ∥ is vertical: enter a plate lying flat as a cylinder.');
+    if(norm(wRaw)<1e-3) throw new Error('Cuboid Mount θ = 0° or 180° (a plate lying flat): enter it as a cylinder.');
     const w=normalize(wRaw), h=cross(n,w);
-    const t=len(geom.sample_u,0.01), wl=len(geom.sample_v,0.01), H=len(geom.sample_height,0.02);
+    const t=len(geom.sample_u,0.005), wl=len(geom.sample_v,0.02), H=len(geom.sample_height,0.02);
     const edges=[[n,t],[w,wl],[h,H]];
     return {shape:'box',edges,
       horizontal:Math.max(...edges.map(([e,L])=>L*hyp(e))), vertical:edges.reduce((s,[e,L])=>s+L*Math.abs(e[2]),0),
       lRef:PI*t*wl/(2*(t+wl))};
   }
-  const a=given(geom.sample_axis) ? dirOf(geom.sample_axis,'Length ∥') : [0,0,1];
+  const [th,ph]=ang(geom.sample_axis_angles,[0,0]);
+  const a=sampleDirectionFromAngles(frame,th,ph);
   const D=len(geom.sample_diameter,0.01), L=len(geom.sample_height,0.02);
   return {shape:'cylinder',axis:a,diameter:D,length:L,
     horizontal:Math.max(D,L*hyp(a)), vertical:L*Math.abs(a[2])+D*hyp(a), lRef:PI*D/4};

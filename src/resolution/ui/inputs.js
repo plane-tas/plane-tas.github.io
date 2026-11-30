@@ -1,6 +1,6 @@
 // Resolution: coordinate frames, lattice / W, and the instrument and sample inputs (collectResolutionBase, calcOne).
 // Part of the Resolution tab UI (see ../resolution-ui.js for how the parts are wired).
-import {calcDiffractionResolution, calcFourCircleAnalyzerResolution} from '../resolution-core.js';
+import {calcDiffractionResolution, calcFourCircleAnalyzerResolution, sampleAnglesFromHKL, sampleHKLFromAngles} from '../resolution-core.js';
 import {instrumentHasAnalyzer, instrumentIsElasticOnly} from '../../app/analyzer-mode.js';
 export function installResolutionInputs(ctx){
   const {deps:{
@@ -11,7 +11,8 @@ export function installResolutionInputs(ctx){
   Object.assign(fn,{
     buildResolutionLattice, calcOne, clearResolutionResults, collectResolutionBase,
     flipScatteringPlaneUV, formatResolutionCoordinate, matrixText,
-    resolutionCoordinates, resolutionFrame, resolutionIsDiffraction, resolutionIsFourCircle, resolutionIsTwoAxis, resolutionIsUnavailable, traceEllipse, updateAutoW
+    resolutionCoordinates, resolutionFrame, resolutionIsDiffraction, resolutionIsFourCircle, resolutionIsTwoAxis, resolutionIsUnavailable, traceEllipse, updateAutoW,
+    sampleAngles
   });
 
 shared.scanResults=[];
@@ -77,10 +78,7 @@ function buildResolutionLattice(){
   // scattering-plane handedness used by W, UB, TAS geometry and resolution.
   lc.sv3=inferOutOfPlaneHKL(rl,lc.sv1,lc.sv2);
   $('Wauto').textContent=`auto: (${formatAutoHKL(lc.sv3)})`;
-  // Blank sample directions: the surface normal of the cuboid is U, the
-  // cylinder axis is W (shown as the placeholders).
-  ['Nh','Nk','Nl'].forEach((id,i)=>{ const el=$(`sample${id}`); if(el) el.placeholder=formatAutoHKL([lc.sv1[i]]); });
-  ['Ah','Ak','Al'].forEach((id,i)=>{ const el=$(`sample${id}`); if(el) el.placeholder=formatAutoHKL([lc.sv3[i]]); });
+  fn.renderSampleOrientation?.();
   return {lc,rl};
 }
 function updateAutoW(){try{buildResolutionLattice();}catch(_e){if($('Wauto'))$('Wauto').textContent='auto: unavailable';}}
@@ -88,16 +86,51 @@ function flipScatteringPlaneUV(){
   const idsU=['Uh','Uk','Ul'], idsV=['Vh','Vk','Vl'];
   const u=idsU.map(id=>$(id).value);
   const v=idsV.map(id=>$(id).value);
+  // The sample directions are angles from X = U and Z = W: keep the
+  // directions in the crystal (through H K L) across the swap.
+  let keep=null;
+  try{ const {lc,rl}=buildResolutionLattice(); keep=['N','A'].map(t=>{ const [th,ph]=sampleAngles(t); return sampleHKLFromAngles(lc,rl,th,ph); }); }catch(_e){ keep=null; }
   idsU.forEach((id,i)=>{$(id).value=v[i];});
   idsV.forEach((id,i)=>{$(id).value=u[i];});
   updateAutoW();
+  if(keep){ try{ const {lc,rl}=buildResolutionLattice(); ['N','A'].forEach((t,i)=>setSampleAngles(t,sampleAnglesFromHKL(lc,rl,keep[i]))); }catch(_e){} }
+  fn.renderSampleOrientation?.();
   scheduleRecalc();
 }
-function sampleDirection(tag){
-  const ids=['h','k','l'].map(c=>`sample${tag}${c}`);
-  if(ids.every(id=>String($(id)?.value??'').trim()==='')) return null;
-  return ids.map(id=>num(id));
+// Sample directions (deg): theta from Z, phi from X towards Y; 'N' the
+// cuboid normal (default 90°, 0°: X = U), 'A' the cylinder axis (0°: Z = W).
+// A blank entry takes the default.
+function sampleAngles(tag){
+  const def=tag==='N' ? [90,0] : [0,0];
+  return [`sampleTheta${tag}`,`samplePhi${tag}`].map((id,i)=>{ const raw=String($(id)?.value??'').trim(); const v=raw==='' ? NaN : num(id); return Number.isFinite(v) ? v : def[i]; });
 }
+const roundAngle=x=>{ const r=Math.round(x*1e4)/1e4; return Object.is(r,-0) ? 0 : r; };
+function setSampleAngles(tag,a){
+  if(!a) return;
+  const t=$(`sampleTheta${tag}`), p=$(`samplePhi${tag}`);
+  for(const [el,v] of [[t,a.theta],[p,a.phi]]){
+    if(!el) continue;
+    const s=String(roundAngle(v));
+    if(el.value!==s){ el.value=s; el.dispatchEvent(new Event('change',{bubbles:true})); }
+  }
+}
+// Directions saved as H K L (browser state or a Convolution CSV of the first
+// release of this input) are converted to the angles with the current lattice
+// and U, V.
+document.addEventListener('plane-tas:legacy-sample-hkl',e=>{
+  const values=e.detail?.values||{};
+  try{
+    const {lc,rl}=buildResolutionLattice();
+    for(const tag of ['N','A']){
+      if(values[`sampleTheta${tag}`]!==undefined) continue;
+      const raw=['h','k','l'].map(c=>values[`sample${tag}${c}`]);
+      if(raw.every(v=>v===undefined || String(v).trim()==='')) continue;
+      const hkl=raw.map(v=>{ const n=Number(String(v??'').trim()||0); return Number.isFinite(n) ? n : 0; });
+      setSampleAngles(tag,sampleAnglesFromHKL(lc,rl,hkl));
+    }
+  }catch(_e){}
+  fn.renderSampleOrientation?.();
+});
 function collectResolutionBase(){
   const {lc,rl}=buildResolutionLattice(), em=$('energyMode').value,E=num('energy');
   const convention=tasConvention(selectedTasSense(),selectedS1Sign());
@@ -117,11 +150,11 @@ function collectResolutionBase(){
     beam_width:cm('srcWcm'),beam_height:cm('srcHcm'),beam_shape:$('sourceShape')?.value==='circle'?'circle':'rectangle',
     mono_width:cm('monoWcm'),mono_height:cm('monoHcm'),mono_thickness:cm('monoTcm'),
     sample_shape:$('sampleShape')?.value==='cylinder'?'cylinder':'box',
-    // Cuboid: width, height, thickness (along "Thickness ∥"); cylinder:
-    // diameter, length (along "Length ∥").  Directions as H K L (all blank: U
-    // for the surface normal, W for the cylinder axis).
+    // Cuboid: width, height, thickness (along its normal); cylinder:
+    // diameter, length (along its axis).  Directions as polar angles
+    // (theta from Z = W, phi from X = U towards Y).
     sample_u:cm('sampleUcm'),sample_v:cm('sampleVcm'),sample_diameter:cm('sampleDcm'),sample_height:cm('sampleHcm'),
-    sample_normal:sampleDirection('N'),sample_axis:sampleDirection('A'),
+    sample_normal_angles:sampleAngles('N'),sample_axis_angles:sampleAngles('A'),
     ana_width:cm('anaWcm'),ana_height:cm('anaHcm'),ana_thickness:cm('anaTcm'),
     det_width:cm('detWcm'),det_height:cm('detHcm'),det_shape:$('detectorShape')?.value==='rectangle'?'rectangle':'cylinder'};
   if(currentInstrument()?.instrument_type==='diffractometer'){
