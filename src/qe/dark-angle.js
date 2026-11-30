@@ -30,28 +30,24 @@ export function createDarkAngle(deps){
   }
 
 
+  // Direct beam: the sample environment is loaded with the sample at S1 = 0,
+  // its 0° then along ki, and it turns with S1.  The return value r gives
+  // (after darkDirectBeamZeroShiftDeg, i.e. times the sample scattering
+  // sign) the rotation from the ki direction at the orientation reference
+  // (the reference peak at S1_ref) to the one at S1 = 0: r = sign·enc·S1_ref.
+  // For ki ⟂ / ∥ U, V this is θ (− 90° for ∥) of the virtual reference; for
+  // Bragg peak position it is the entered S1 (the environment does not turn
+  // with the entered peak).
   function directBeamOrientationCorrection(rl,energyMode,Ei,Ef,sense){
-    const orientationMode=canonicalOrientationMode(
-      rl,$('orientationReference')?.value || 'bragg'
-    );
-    if(orientationMode==='bragg') return 0;
-
-    const refHkl=(orientationMode==='perpV' || orientationMode==='parallelV')
-      ? [num("Vh"),num("Vk"),num("Vl")]
-      : [num("Uh"),num("Uk"),num("Ul")];
-    const qRef=norm(hklToQ(rl,refHkl));
-    const E0=energyMode==="Ef fixed"?Ef:Ei;
-    if(!(qRef>1e-12) || !(E0>0)) return 0;
-
-    const k0=Math.sqrt(E0/2.072);
-    // Same virtual reference as effectiveOrientationReference: U/n (V/n) with
-    // the smallest n that is kinematically accessible.
-    let arg=qRef/(2*k0);
-    if(arg>1+1e-10) arg/=Math.ceil(arg-1e-10);
-
-    const halfS2Ref=rad2deg(Math.asin(clamp(arg,-1,1)));
-    const parallelOffset=(orientationMode==='parallelU' || orientationMode==='parallelV') ? -90 : 0;
-    return +halfS2Ref+parallelOffset;
+    const convention=(sense && typeof sense==="object" && "sense" in sense)
+      ? tasConvention(sense.sense,sense.s1sign)
+      : tasConvention(typeof sense==="string" ? sense : selectedTasSense(),selectedS1Sign());
+    const E0=energyMode==="Ei fixed" ? Ei : Ef;
+    if(!(E0>0)) return 0;
+    try{
+      const s1=Number(effectiveOrientationReference(rl,E0,convention).s1);
+      return Number.isFinite(s1) ? convention.sampleScatteringSign*convention.s1EncoderSign*s1 : 0;
+    }catch(_err){ return 0; }
   }
 
   function rebuildGeometryMatchedDarkPolygons(cache,conventionInput){

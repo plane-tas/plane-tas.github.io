@@ -60,54 +60,17 @@ function setGeometryKiOrientationCondition(mode){
     const qCurrent=hklToQ(b.rl,currentHKL), qNorm=norm(qCurrent);
     const cosS2=(ki*ki+kf*kf-qNorm*qNorm)/(2*ki*kf);
     if(cosS2<-1-1e-10||cosS2>1+1e-10) throw new Error("Current |Q| is not accessible at this ħω.");
-    const s2Geom=rad2deg(Math.acos(clamp(cosS2,-1,1))), t=deg2rad(s2Geom);
-    const phiQlab=rad2deg(Math.atan2(-kf*Math.sin(t),ki-kf*Math.cos(t)));
-    const orient=canonicalOrientationMode(
-      b.rl,$('orientationReference')?.value||'perpU'
-    );
-    let s1Perp;
-    if(orient==='perpU') s1Perp=wrap180(-(phiAxis-phiU));
-    else if(orient==='perpV') s1Perp=wrap180(-(phiAxis-phiV));
-    else{
-      const tx=dot(qCurrent,ex),ty=dot(qCurrent,ey),phi0=rad2deg(Math.atan2(ty,tx));
-      const a0=tasMotorAngles({h:currentHKL[0],k:currentHKL[1],l:currentHKL[2],hw},b);
-      const phiTargetPerp=wrap180(phiQlab+phiAxis-90);
-      s1Perp=wrap180(a0.s1-angleDiffDeg(phiTargetPerp,phi0));
-    }
-    let phiTargetDeg;
-    // For a matching ki-perpendicular Orientation reference, derive the
-    // quick-target azimuth from the same calibrated S1 relation used by
-    // tasMotorAngles().  At elastic transfer and equal |Q|:
-    //
-    //   S1 = S1_ref + (phi_ref - phi_target)/c2Sign
-    //
-    // Requiring S1=0 gives:
-    //
-    //   phi_target = phi_ref + c2Sign*S1_ref
-    //
-    // This is especially important for user-facing -+-, whose perpendicular
-    // virtual Bragg reference is +S2/2 rather than -S2/2.
-    if(orient===mode && ['perpU','perpV','parallelU','parallelV'].includes(mode)){
-      const fixedE=em==="Ei fixed" ? Number(b.config.Ei) : Number(b.config.Ef);
-      const convention=tasConvention(b.config.sense ?? selectedTasSense(),b.config.s1sign ?? selectedS1Sign());
-      const orientationRef=effectiveOrientationReference(b.rl,fixedE,convention);
-      const c2Sign=convention.c2ToOmegaSign;
-
-      // The scattering at the sample selects the crystal-azimuth handedness.
-      // Solve the S1=0 condition in crystal-azimuth space first, then map
-      // it back to the displayed U/V reciprocal-space coordinates (with
-      // handedness +1 this is phiAxis itself).
-      const qAxis=usesV ? qV : qU;
-      const phiAxisCrystal=tasCrystalPhiDegForConvention(qAxis,ex,ey,convention.sense,convention.s1sign);
-      const phiTargetCrystal=wrap180(phiAxisCrystal+c2Sign*orientationRef.s1);
-      phiTargetDeg=tasPlotPhiFromCrystalPhiForConvention(phiTargetCrystal,convention.sense,convention.s1sign);
-    }else if(orient==='perpU') phiTargetDeg=wrap180(-90+phiU-phiQlab-s1Perp);
-    else if(orient==='perpV') phiTargetDeg=wrap180(-90+phiV-phiQlab-s1Perp);
-    else{
-      const tx=dot(qCurrent,ex),ty=dot(qCurrent,ey),phi0=rad2deg(Math.atan2(ty,tx));
-      const a0=tasMotorAngles({h:currentHKL[0],k:currentHKL[1],l:currentHKL[2],hw},b);
-      phiTargetDeg=wrap180(phi0-angleDiffDeg(s1Perp,a0.s1));
-    }
+    const theta=rad2deg(Math.acos(clamp(cosS2,-1,1)))/2;
+    // The target is the point of |U| (|V|) at elastic transfer that the
+    // sample reaches in the condition itself, whatever the Orientation
+    // reference: with the sample scattering sign s (+1 counter-clockwise) and
+    // the azimuth in the U-V plane counted from U towards V (W up),
+    //   ki ⟂ axis (axis on the side of Q): azimuth(axis) + s·θ,
+    //   ki ∥ axis (axis along ki):         azimuth(axis) − s·(90° − θ).
+    // With the matching Orientation reference its S1 is 0.
+    const sampleSign=tasConvention(b.config.sense ?? selectedTasSense(),b.config.s1sign ?? selectedS1Sign()).sampleScatteringSign;
+    const parallel=mode==="parallelU" || mode==="parallelV";
+    const phiTargetDeg=wrap180(phiAxis+(parallel ? -sampleSign*(90-theta) : sampleSign*theta));
     const phiTarget=deg2rad(phiTargetDeg), qx=qNorm*Math.cos(phiTarget), qy=qNorm*Math.sin(phiTarget);
     const det=ux*vy-uy*vx; if(Math.abs(det)<=1e-12) throw new Error("U and V do not define an independent scattering plane.");
     const aa=(qx*vy-qy*vx)/det, bb=(ux*qy-uy*qx)/det;
@@ -131,12 +94,14 @@ function setGeometryKiOrientationCondition(mode){
     let targetHKL;
     if(setConvention.s2EncoderSign<0){
       targetHKL=exactTargetHKL.slice();
+      let exactS1=0;
+      try{ exactS1=Number(tasMotorAngles({h:exactTargetHKL[0],k:exactTargetHKL[1],l:exactTargetHKL[2],hw:0},b).s1); }catch(_err){}
       for(let digits=3;digits<=10;digits++){
         const candidate=exactTargetHKL.map(x=>Number(x.toFixed(digits)));
         targetHKL=candidate;
         try{
           const check=tasMotorAngles({h:candidate[0],k:candidate[1],l:candidate[2],hw:0},b);
-          if(Number.isFinite(check.s1) && Math.abs(Number(check.s1))<5e-4) break;
+          if(Number.isFinite(check.s1) && Math.abs(angleDiffDeg(Number(check.s1),exactS1))<5e-4) break;
         }catch(_err){
           // Keep increasing precision; the normal recalculation path will
           // surface any genuine accessibility/configuration error afterwards.
@@ -173,13 +138,58 @@ function syncGeometryTargetToOrientationReference(){
   if(mode==='parallelV') return setGeometryKiParallelV();
   if(mode==='bragg') return setGeometryTargetFromBragg();
 }
+// S1 = 0 (the orientation in which the sample is loaded) with any
+// Orientation reference: the point of |U| (U/n when U is beyond 2k) at
+// ħω = 0 that is measured at S1 = 0.  S1 changes by ±1° per degree of the
+// in-plane direction of Q at fixed |Q|, so the direction is found from S1 at
+// two directions with the same tasMotorAngles() as the angle calculation.
+function setGeometryS1Zero(){
+  try{
+    const b=collectResolutionBase();
+    const U=[num("Uh"),num("Uk"),num("Ul")], V=[num("Vh"),num("Vk"),num("Vl")];
+    const {ex,ey}=makeSpiceScatteringPlaneBasis(b.rl,U,V);
+    const qU=hklToQ(b.rl,U), qV=hklToQ(b.rl,V);
+    const ux=dot(qU,ex), uy=dot(qU,ey), vx=dot(qV,ex), vy=dot(qV,ey);
+    const det=ux*vy-uy*vx; if(Math.abs(det)<=1e-12) throw new Error("U and V do not define an independent scattering plane.");
+    const em=b.config.energy_mode;
+    const E0=em==="Ei fixed"?Number(b.config.Ei):Number(b.config.Ef);
+    if(!(E0>0)) throw new Error("Ei and Ef must be positive.");
+    const k=Math.sqrt(E0/2.072), uQ=norm(qU);
+    if(!(uQ>1e-12)) throw new Error("U must be non-zero.");
+    const arg=uQ/(2*k), qNorm=uQ/(arg>1+1e-10 ? Math.ceil(arg-1e-10) : 1);
+    const hklAt=phiDeg=>{
+      const p=deg2rad(phiDeg), qx=qNorm*Math.cos(p), qy=qNorm*Math.sin(p);
+      const aa=(qx*vy-qy*vx)/det, bb=(ux*qy-uy*qx)/det;
+      return [0,1,2].map(i=>aa*U[i]+bb*V[i]);
+    };
+    const s1At=hkl=>Number(tasMotorAngles({h:hkl[0],k:hkl[1],l:hkl[2],hw:0},b).s1);
+    const phiU=rad2deg(Math.atan2(uy,ux));
+    let phi=phiU, s=s1At(hklAt(phi));
+    const slope=angleDiffDeg(s1At(hklAt(phi+1)),s);
+    if(!Number.isFinite(s) || !(Math.abs(slope)>0.5)) throw new Error("S1 is not available.");
+    for(let it=0;it<3 && Math.abs(s)>1e-9;it++){ phi=wrap180(phi-s/slope); s=s1At(hklAt(phi)); }
+    const exact=hklAt(phi);
+    // The shortest HKL precision (3 to 10 decimals) that keeps |S1| < 0.0005°.
+    let targetHKL=exact;
+    for(let digits=3;digits<=10;digits++){
+      const candidate=exact.map(x=>Number(x.toFixed(digits)));
+      targetHKL=candidate;
+      try{ if(Math.abs(s1At(candidate))<5e-4) break; }catch(_err){}
+    }
+    $("geomHW").value=0;
+    setGeometryTargetHKL(targetHKL);
+  }catch(err){
+    console.warn('Geometry quick target:',err?.message||err);
+    scheduleRecalc();
+  }
+}
 function setGeometryTargetFromDarkRef(slot){
   const ids=darkAssetIds(slot);
   setGeometryTargetHKL([num(ids.refH),num(ids.refK),num(ids.refL)]);
 }
 
   return {
-    setGeometryKiParallelU, setGeometryKiParallelV, setGeometryKiPerpU, setGeometryKiPerpV,
+    setGeometryKiParallelU, setGeometryKiParallelV, setGeometryKiPerpU, setGeometryKiPerpV, setGeometryS1Zero,
     setGeometryTargetFromBragg, setGeometryTargetFromDarkRef, setGeometryTargetFromU,
     setGeometryTargetFromV, setGeometryTargetHKL, syncGeometryTargetToOrientationReference
   };

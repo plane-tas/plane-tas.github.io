@@ -200,7 +200,7 @@ const {
 });
 
 const {
-  setGeometryKiParallelU, setGeometryKiParallelV, setGeometryKiPerpU, setGeometryKiPerpV,
+  setGeometryKiParallelU, setGeometryKiParallelV, setGeometryKiPerpU, setGeometryKiPerpV, setGeometryS1Zero,
   setGeometryTargetFromBragg, setGeometryTargetFromDarkRef, setGeometryTargetFromU,
   setGeometryTargetFromV, setGeometryTargetHKL, syncGeometryTargetToOrientationReference
 }=createGeometryTargets({
@@ -753,6 +753,7 @@ $("geomPerpV").addEventListener("click",setGeometryKiPerpV);
 $("geomParallelU").addEventListener("click",setGeometryKiParallelU);
 $("geomParallelV").addEventListener("click",setGeometryKiParallelV);
 $("geomSetBragg").addEventListener("click",setGeometryTargetFromBragg);
+$("geomSetS1Zero")?.addEventListener("click",setGeometryS1Zero);
 // Send the Angle calculation point to the Resolution tab (single point) and
 // open it there, where the instrument details can be adjusted.
 $("geomToResolution")?.addEventListener("click",()=>{
