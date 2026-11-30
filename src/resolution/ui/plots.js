@@ -126,6 +126,7 @@ function reactResolutionPlot(id,traces,layout,after=null){
   const gd=$(id);
   if(!gd) return;
   gd.__tasResolutionView={x:layout.xaxis.range.slice(),y:layout.yaxis.range.slice()};
+  gd.__tasUserView=false;
   Promise.resolve(Plotly.react(gd,traces,layout,{responsive:true,doubleClick:false}))
     .then(()=>{installResolutionPlotEvents(gd); if(after) after(gd);})
     .catch(err=>console.warn('Resolution plot warning:',err));
@@ -137,13 +138,42 @@ function installResolutionPlotEvents(gd){
   // Re-label the oblique grid after zooming, panning or resizing (no-op
   // for the other plots).
   bindOncePerRegistry(gd,'__tasResolutionRelayout',()=>gd.on('plotly_relayout',event=>{
-    if(!Object.keys(event||{}).some(k=>/^([xy]axis\.(range|autorange)|autosize|width|height)/.test(k))) return;
+    const keys=Object.keys(event||{});
+    if(!keys.some(k=>/^([xy]axis\.(range|autorange)|autosize|width|height)/.test(k))) return;
+    // A zoom or pan by the user (a range change right after a pointer or
+    // wheel action on the plot; not a reset, not Plotly's own fitting of the
+    // equal scales) is kept on resizing.
+    if(!gd.__tasResetting && Date.now()-(gd.__tasPointerAt||0)<2000 && keys.some(k=>/^[xy]axis\.(range|autorange)/.test(k))) gd.__tasUserView=true;
+    // Equal scales (the oblique U–V plot): the ranges widened for the panel
+    // size of the first draw are fitted again to the new size, unless the
+    // user zoomed (as a double-click does).
+    if(keys.some(k=>/^(autosize|width|height)/.test(k)) && !gd.__tasUserView && isEqualScale(gd)){ resetResolutionView(gd); return; }
     refreshObliqueGrid(gd);
   }));
+  // Plotly follows the window size only: a panel that changes size with
+  // the page layout (the table filling, the details pane) is resized here.
+  // (Once per element: the observer and the listeners outlive Plotly.purge.)
+  if(!gd.__tasPointerWatched){
+    gd.__tasPointerWatched=true;
+    for(const type of ['pointerdown','wheel']) gd.addEventListener(type,()=>{ gd.__tasPointerAt=Date.now(); },{capture:true,passive:true});
+  }
+  if(!gd.__tasResizeObserved && typeof ResizeObserver==='function'){
+    gd.__tasResizeObserved=true;
+    let last=null, queued=false;
+    new ResizeObserver(entries=>{
+      const r=entries[0]?.contentRect; if(!r || !(r.width>0) || !(r.height>0)) return;
+      const size=`${Math.round(r.width)}x${Math.round(r.height)}`;
+      if(size===last) return; last=size;
+      if(queued) return; queued=true;
+      requestAnimationFrame(()=>{ queued=false; if(gd.isConnected && gd._fullLayout) Plotly.Plots.resize(gd); });
+    }).observe(gd);
+  }
 }
+const isEqualScale=gd=>gd._fullLayout?.yaxis?.scaleanchor==='x';
 function resetResolutionView(gd,again=true){
   const view=gd.__tasResolutionView;
   if(!view || !gd.isConnected) return;
+  gd.__tasUserView=false;
   let x=view.x.slice(), y=view.y.slice();
   // Equal scales: widen one range to fill the panel, as on the first draw
   // (Plotly would widen from the zoomed state and end up elsewhere).
@@ -158,6 +188,7 @@ function resetResolutionView(gd,again=true){
   // Oblique grid: its labels for the new ranges in the same step (labels of
   // the zoomed view change the margins, and Plotly would widen the ranges).
   const g=gd.__tasObliqueGrid, grid=g ? resolutionObliqueGrid(g.basis,x,y) : null;
+  gd.__tasResetting=true;
   Plotly.relayout(gd,{
     'xaxis.range':x,'yaxis.range':y,
     'xaxis.autorange':false,'yaxis.autorange':false,
@@ -167,7 +198,7 @@ function resetResolutionView(gd,again=true){
     // The new labels can change the panel size a little: fit once more.
     const L=gd._fullLayout;
     if(again && lengths && (L?.xaxis?._length!==lengths[0] || L?.yaxis?._length!==lengths[1])) resetResolutionView(gd,false);
-  }).catch(err=>console.warn('Resolution plot reset:',err));
+  }).catch(err=>console.warn('Resolution plot reset:',err)).finally(()=>{ gd.__tasResetting=false; });
 }
 shared.RESOLUTION_PLOT_IDS={UE:'plotUE',VE:'plotVE',UV:'plotUV',WE:'plotWE'};
 // Draw the four ellipse plots (incoherent = projection, coherent = slice).
