@@ -15,7 +15,7 @@
 import {PLOT_FONTS} from '../../core/plot-fonts.js';
 import {neutronAbsorptionSummary} from '../../cif/cif-structure.js';
 import {absorptionGeometry, transmissionAngles, pointTransmission, inferOutOfPlaneHKL} from '../resolution-core.js';
-import {transmissionNodes} from '../resolution-es.js';
+import {transmissionNodes} from '../transmission.js';
 import {planSlice, interpolateSlice, energiesAt, muAtEnergy, nodeAngles} from '../correction-core.js';
 import {qeMapTitle} from '../../qe/qe-plot-title.js';
 import {fileBaseFromEntry} from '../../core/csv-name.js';

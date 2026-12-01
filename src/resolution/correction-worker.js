@@ -1,7 +1,7 @@
 // Resolution › Correction: a worker that calculates the transmission at the
 // (psi, tt) nodes of one ħω (see correction-core.js); several share a 2D map
 // between the CPU cores.
-import {transmissionNodes} from './resolution-es.js';
+import {transmissionNodes} from './transmission.js';
 import {nodeAngles} from './correction-core.js';
 
 self.onmessage=ev=>{

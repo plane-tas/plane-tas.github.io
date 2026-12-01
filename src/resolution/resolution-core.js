@@ -4,7 +4,8 @@ import {
   det3, dot, norm, cross, normalize, eigSym2, logAbsDet
 } from '../core/matrix.js';
 import {OUT_OF_PLANE_TOLERANCE_DEG, RL_calc, UB_calc} from '../core/tas-core.js';
-import {eckoldSobolev, sampleTransmission, rotateSampleZ} from './resolution-es.js';
+import {eckoldSobolev} from './resolution-es.js';
+import {sampleTransmission, rotateSampleZ} from './transmission.js';
 
 const PI=Math.PI;
 const D2R=PI/180;
