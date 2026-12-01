@@ -293,9 +293,8 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
   if(qnorm<1e-12) throw new Error('Q = 0 cannot define the local TAS resolution coordinate system.');
   // A Q slightly out of the U-V plane (within OUT_OF_PLANE_TOLERANCE_DEG) is
   // reached by tilting the sample: rotate it into the plane, keeping |Q|.
-  // 4-circle: chi and phi bring any Q into the scattering plane; the sample
-  // (Popovici shape) is taken along the in-plane direction of Q (U when Q is
-  // along W).
+  // 4-circle: chi and phi bring any Q into the scattering plane (bisecting
+  // position); the sample turns with the crystal (qFrame below).
   const qInPlane=Math.hypot(qRaw[0],qRaw[1]);
   const tiltDeg=Math.atan2(Math.abs(qRaw[2]),qInPlane)/D2R;
   if(!fourCircle && tiltDeg>OUT_OF_PLANE_TOLERANCE_DEG+1e-9) throw new Error(`Q is ${tiltDeg.toFixed(2)}° out of the U–V plane (tolerance ${OUT_OF_PLANE_TOLERANCE_DEG}°).`);
@@ -330,7 +329,37 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
   const toSigma=arcmin=>arcmin/60/180*PI*GAUSS_SIGMA_FROM_FWHM;
   const sinM=Math.abs(sind(A1/2)), sinA=Math.abs(sind(A3/2));
   const sampleShape=sampleShapeGeometry(geom,UB,lc);
-  const sD=sampleShape.horizontal, sH=sampleShape.vertical;
+  // Sample frame -> Q frame (x || Q, y horizontal, z up), rows.  TAS: Q in
+  // the U–V plane, a turn about the vertical.  4-circle: the crystal in the
+  // bisecting position of the point (as fourCircleFrames): x || Q,
+  // y || W × Q (Q × U when Q is along W), z = x × y; the sample shape (its
+  // Mount in the crystal) turns with it, so a point out of the U–V plane
+  // tilts it.
+  const qFrame=(()=>{
+    if(fourCircle){
+      const qHat=normalize(qRaw), wHat=normalize(qFromUB(UB,lc.sv3));
+      let p=cross(wHat,qHat);
+      if(norm(p)<1e-9) p=cross(qHat,normalize(qFromUB(UB,lc.sv1)));
+      const pHat=normalize(p);
+      return [qHat,pHat,normalize(cross(qHat,pHat))];
+    }
+    const ex=normalize([Qsample[0],Qsample[1],0]);
+    return [ex,normalize(cross([0,0,1],ex)),[0,0,1]];
+  })();
+  // Horizontal and vertical extent of the sample as the beam sees it
+  // (Cooper-Nathans geometric divergence of blank collimators): for a TAS as
+  // in sampleShapeGeometry; for 4-circle of the tilted shape.
+  let sD=sampleShape.horizontal, sH=sampleShape.vertical;
+  if(fourCircle){
+    const lab=v=>qFrame.map(e=>dot(v,e)), hyp=v=>Math.hypot(v[0],v[1]);
+    if(sampleShape.shape==='box'){
+      const ed=sampleShape.edges.map(([e,L])=>[lab(e),L]);
+      sD=Math.max(...ed.map(([e,L])=>L*hyp(e))); sH=ed.reduce((s,[e,L])=>s+L*Math.abs(e[2]),0);
+    }else{
+      const a=lab(sampleShape.axis);
+      sD=Math.max(sampleShape.diameter,sampleShape.length*hyp(a)); sH=sampleShape.length*Math.abs(a[2])+sampleShape.diameter*hyp(a);
+    }
+  }
   const mW=numMh*mono_width*sinM, mH=numMv*mono_height, aW=numAh*ana_width*sinA, aH=numAv*ana_height;
   const geomSigma=(a,b,L)=>{
     const ta=2*Math.atan(a/(2*L)), tb=2*Math.atan(b/(2*L));
@@ -401,10 +430,8 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
   // Sample (sampleShapeGeometry) in the frame of ki: Q at the angle phi from
   // ki in the plane, z vertical (Eckold-Sobolev, absorption).
   const sampleInKi=()=>{
-    const qOutS=Qsample[2], qPlane=[Qsample[0],Qsample[1],0];
-    if(Math.abs(qOutS)>1e-8*Math.max(qnorm,1)) throw new Error('Q is out of the U–V plane.');
-    const ex=normalize(qPlane), ey=normalize(cross([0,0,1],ex));
-    const toKi=v=>{ const a=dot(v,ex), b=dot(v,ey); return [a*cosd(phi)-b*sind(phi),a*sind(phi)+b*cosd(phi),v[2]]; };
+    const [ex,ey,ez]=qFrame;
+    const toKi=v=>{ const a=dot(v,ex), b=dot(v,ey); return [a*cosd(phi)-b*sind(phi),a*sind(phi)+b*cosd(phi),dot(v,ez)]; };
     return sampleShape.shape==='box'
       ? {shape:'box',edges:sampleShape.edges.map(([e,L])=>[toKi(e),L]),lRef:sampleShape.lRef}
       : {shape:'cylinder',axis:toKi(sampleShape.axis),diameter:sampleShape.diameter,length:sampleShape.length,lRef:sampleShape.lRef};
@@ -443,10 +470,7 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
     // cuboid or cylinder (sampleShapeGeometry; edges a^2/12, cylinder
     // diameter D^2/16) rotated from the sample frame into the Q frame.
     // (Thin edges are kept at 0.1 mm or more so that the matrix is invertible.)
-    const qOutS=Qsample[2], qPlane=[Qsample[0],Qsample[1],0];
-    if(Math.abs(qOutS)>1e-8*Math.max(qnorm,1)) throw new Error('Q is out of the U–V plane.');
-    const ex=normalize(qPlane), ey=normalize(cross([0,0,1],ex));
-    const Rq=[ex,ey,[0,0,1]];
+    const Rq=qFrame;
     const sampleLocal=symmetrize(matmul(matmul(Rq,sampleMoments(sampleShape)),transpose(Rq)));
     // Q frame -> Popovici sample frame: S' = R^T S R (as ResMat; irrelevant
     // for an isotropic cylinder, essential for a box).

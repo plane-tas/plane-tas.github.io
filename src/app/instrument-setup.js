@@ -719,9 +719,9 @@ function syncResolutionModeControls({release=false}={}){
       }
       el.disabled=false;
     } };
-  // Cooper-Nathans only without an analyzer (2-axis) and for 4-circle.
-  const fourCircle=!release && inst?.instrument_type==='four-circle';
-  fix('method','Cooper-Nathans',twoAxis || fourCircle);
+  // Cooper-Nathans only without an analyzer (2-axis, also 4-circle without
+  // it); with the analyzer (TAS, 4-circle) every approximation.
+  fix('method','Cooper-Nathans',twoAxis);
   // The Approximation boxes of Convolution show the same setting.
   for(const id of ['convMethod2D','convMethod1D']){ const el=$(id); if(el){ el.value=$('method')?.value||el.value; el.disabled=!!$('method')?.disabled; } }
   fix('calcMode','single',elastic);
