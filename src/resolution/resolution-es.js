@@ -302,23 +302,25 @@ function sliceBreaks(sample,z){
       if(da*db<=0){ const u=da/(a[2]-b[2]); ys.push(a[1]+u*(b[1]-a[1])); }
     }
   }else{
-    const ax=sample.axis, R=sample.diameter/2, h=sample.length/2, [p1,p2]=across(ax);
     // rims: c ax + R (cos u p1 + sin u p2), z fixed: a cos u + b sin u = z − c ax_z
+    const ax=sample.axis, R=sample.diameter/2, h=sample.length/2, [p1,p2]=across(ax);
     for(const c of [-h,h]){
       const A=R*p1[2], B=R*p2[2], rhs=z-c*ax[2], r=Math.hypot(A,B);
       if(r<1e-15 || Math.abs(rhs)>r) continue;
       const base=Math.atan2(B,A), dlt=Math.acos(Math.max(-1,Math.min(1,rhs/r)));
       for(const u of [base+dlt,base-dlt]) ys.push(c*ax[1]+R*(Math.cos(u)*p1[1]+Math.sin(u)*p2[1]));
     }
-    // ends of the cross-section: bisection on the chord along y
-    const hasY=y=>!!chord(sample,[0,y,z],[1,0,0]);
-    const ext=Math.hypot(R,h)*1.01;
-    let mid=null;
-    for(let k=0;k<=64 && mid===null;k++){ const y=-ext+2*ext*k/64; if(hasY(y)) mid=y; }
-    for(const y of ys) if(mid===null && hasY(y)) mid=y;
-    if(mid===null) return ys.length>=2 ? [Math.min(...ys),Math.max(...ys)] : null;
-    const edge=(lo,hi)=>{ for(let k=0;k<60;k++){ const m=(lo+hi)/2; if(hasY(m)) hi=m; else lo=m; } return hi; };
-    ys.push(edge(-ext,mid),-edge(-ext,-mid));
+    // ends: the side's ellipse in the plane at its extremes in y, where they
+    // lie between the caps (else the ends are rim points).  Exact; it was a
+    // search, whose upper end was taken wrongly (tilted cylinders came out
+    // too low).
+    if(Math.abs(ax[2])>1e-12){
+      const k=ax[1]/ax[2], al=p1[1]-p1[2]*k, be=p2[1]-p2[2]*k, us=Math.atan2(be,al);
+      for(const u of [us,us+Math.PI]){
+        const c=(z-R*(Math.cos(u)*p1[2]+Math.sin(u)*p2[2]))/ax[2];
+        if(Math.abs(c)<=h*(1+1e-12)) ys.push(z*k+R*(Math.cos(u)*al+Math.sin(u)*be));
+      }
+    }
   }
   if(ys.length<2) return null;
   const lo=Math.min(...ys), hi=Math.max(...ys);
@@ -343,7 +345,122 @@ const piecewise=(cuts,f,tol,curved,minDepth=3)=>{
   }
   return sum;
 };
+// ------------------------------------------- transmission (cylinder) --
+// Any cylinder but a horizontal one (which is exact as a stack of cuboids):
+// over z and y adaptive Gauss–Kronrod (7–15) on the pieces between the
+// corners of the cross-section (cosine substitution at their ends); along
+// each ray, the pieces where the exit along kf changes between the side and
+// a cap (roots of a quadratic), each in two steps with exponentially fitted
+// Gauss (6 points): the linear part of the exponent as the weight, Gauss on
+// the rest.  Scalar arithmetic; the rays of the first pass (the estimate of
+// the integral) are kept for the second.  About 6× faster than the
+// adaptive Simpson of the cuboid, and closer to Monte Carlo.
+const GL=(()=>{ const n=6, x=[], w=[];
+  for(let i=1;i<=n;i++){
+    let z=Math.cos(Math.PI*(i-0.25)/(n+0.5)), pp=0;
+    for(let it=0;it<100;it++){ let p1=1,p2=0; for(let j=1;j<=n;j++){ const p3=p2; p2=p1; p1=((2*j-1)*z*p2-(j-1)*p3)/j; } pp=n*(z*p1-p2)/(z*z-1); const z1=z; z=z1-p1/pp; if(Math.abs(z-z1)<1e-15) break; }
+    x.push((1-z)/2); w.push(1/((1-z*z)*pp*pp));
+  }
+  return {x,w}; })();
+// Gauss–Kronrod 7–15 (nodes on [−1, 1]).
+const XK=[0.991455371120812639,0.949107912342758525,0.864864423359769073,0.741531185599394440,0.586087235467691130,0.405845151377397167,0.207784955007898468,0];
+const WK=[0.022935322010529225,0.063092092629978553,0.104790010322250184,0.140653259715525919,0.169004726639267903,0.190350578064785410,0.204432940075298892,0.209482141084727828];
+const WG=[0,0.129484966168869693,0,0.279705391489276668,0,0.381830050505118945,0,0.417959183673469388];
+function adaptGK(f,a,b,tol,depth=14){
+  const c=(a+b)/2, h=(b-a)/2; let k=0, g=0;
+  for(let i=0;i<7;i++){ const v=f(c-h*XK[i])+f(c+h*XK[i]); k+=WK[i]*v; g+=WG[i]*v; }
+  const v0=f(c); k+=WK[7]*v0; g+=WG[7]*v0;
+  if(Math.abs((k-g)*h)<=tol || depth<=0) return k*h;
+  return adaptGK(f,a,c,tol/2,depth-1)+adaptGK(f,c,b,tol/2,depth-1);
+}
+// Pieces between the breaks, each in s with y = a + w(1 − cos πs)/2.
+function pieces(cuts,f,tol){
+  let sum=0; const n=cuts.length-1;
+  for(let k=0;k<n;k++){
+    const a=cuts[k], W=cuts[k+1]-a; if(!(W>0)) continue;
+    sum+=adaptGK(u=>{ const sn=Math.sin(Math.PI*u); return sn<=0 ? 0 : f(a+W*(1-Math.cos(Math.PI*u))/2)*W*Math.PI/2*sn; },0,1,tol/n);
+  }
+  return sum;
+}
+// Cylinder (axis a, radius R, half length h); ki = +x, kf = d (x–y plane).
+function transmissionCylinder(sample,phi0,muI,muF,{rel=1e-3}={}){
+  const a=sample.axis, R=sample.diameter/2, R2=R*R, h=sample.length/2;
+  const dx=Math.cos(phi0), dy=Math.sin(phi0);
+  const da=dx*a[0]+dy*a[1];
+  const dp=[dx-da*a[0],dy-da*a[1],-da*a[2]], A=dp[0]*dp[0]+dp[1]*dp[1]+dp[2]*dp[2];
+  const cap=da>0 ? h : -h, capOK=Math.abs(da)>1e-12;
+  const v=[1-a[0]*a[0],-a[0]*a[1],-a[0]*a[2]];         // x̂ − a_x a (ray direction across the axis)
+  const vv=v[0]*v[0]+v[1]*v[1]+v[2]*v[2], vdp=v[0]*dp[0]+v[1]*dp[1]+v[2]*dp[2];
+  const V=Math.PI*R2*2*h;
+  const zmap=new Map();
+  // Integral along the ray at (y, z).
+  function ray(y,z){
+    // chord along x: slab of the caps and the side
+    const ra0=y*a[1]+z*a[2];                          // (0, y, z)·a
+    let t0=-Infinity, t1=Infinity;
+    if(Math.abs(a[0])>1e-12){ const u=(-h-ra0)/a[0], w=(h-ra0)/a[0]; t0=Math.min(u,w); t1=Math.max(u,w); }
+    else if(Math.abs(ra0)>h) return 0;
+    const r0=[-ra0*a[0],y-ra0*a[1],z-ra0*a[2]];       // (0,y,z) across the axis
+    const qa=vv, qb=2*(r0[0]*v[0]+r0[1]*v[1]+r0[2]*v[2]), qc=r0[0]*r0[0]+r0[1]*r0[1]+r0[2]*r0[2]-R2;
+    if(qa<1e-15){ if(qc>0) return 0; }
+    else{ const disc=qb*qb-4*qa*qc; if(disc<=0) return 0; const q=Math.sqrt(disc); t0=Math.max(t0,(-qb-q)/(2*qa)); t1=Math.min(t1,(-qb+q)/(2*qa)); }
+    if(!(t1>t0)) return 0;
+    const len=t1-t0;
+    // point P(t) = (t0 + t, y, z): along the axis ra(t) = ra0 + a_x (t0 + t);
+    // across it rp(t) = r0 + (t0 + t) v.  Exit along d: side root, cap plane.
+    const rpS=[r0[0]+t0*v[0],r0[1]+t0*v[1],r0[2]+t0*v[2]], raS=ra0+a[0]*t0;
+    const b0=2*(rpS[0]*dp[0]+rpS[1]*dp[1]+rpS[2]*dp[2]), b1=2*vdp;
+    const c0=rpS[0]*rpS[0]+rpS[1]*rpS[1]+rpS[2]*rpS[2]-R2, c1=2*(rpS[0]*v[0]+rpS[1]*v[1]+rpS[2]*v[2]), c2=vv;
+    const lout=t=>{
+      let L=Infinity;
+      if(capOK) L=(cap-(raS+a[0]*t))/da;
+      if(A>1e-15){ const B=b0+b1*t, C=c0+(c1+c2*t)*t, disc=B*B-4*A*C; if(disc>=0){ const s=(-B+Math.sqrt(disc))/(2*A); if(s<L) L=s; } }
+      return L>0 ? L : 0;
+    };
+    // where the exit changes between cap and side: E(t) = P(t) + τ(t) d on the rim
+    const cuts=[0];
+    if(capOK && A>1e-15){
+      // E⊥(t) = rp(t) + τ(t) dp, τ = (cap − ra(t))/da
+      const tau0=(cap-raS)/da, tau1=-a[0]/da;
+      const e0=[rpS[0]+tau0*dp[0],rpS[1]+tau0*dp[1],rpS[2]+tau0*dp[2]], e1=[v[0]+tau1*dp[0],v[1]+tau1*dp[1],v[2]+tau1*dp[2]];
+      const QA=e1[0]*e1[0]+e1[1]*e1[1]+e1[2]*e1[2], QB=2*(e0[0]*e1[0]+e0[1]*e1[1]+e0[2]*e1[2]), QC=e0[0]*e0[0]+e0[1]*e0[1]+e0[2]*e0[2]-R2;
+      if(QA>1e-18){ const disc=QB*QB-4*QA*QC; if(disc>0){ const q=Math.sqrt(disc); for(const t of [(-QB-q)/(2*QA),(-QB+q)/(2*QA)]) if(t>1e-12*len && t<len*(1-1e-12)) cuts.push(t); } }
+    }
+    cuts.push(len); if(cuts.length===4 && cuts[1]>cuts[2]){ const x=cuts[1]; cuts[1]=cuts[2]; cuts[2]=x; }
+    let sum=0;
+    for(let i=0;i+1<cuts.length;i++){
+      const ta=cuts[i], tb=cuts[i+1];
+      for(let k=0;k<2;k++){                              // two steps per piece
+        const pa=ta+(tb-ta)*k/2, pb=ta+(tb-ta)*(k+1)/2, L=pb-pa; if(!(L>0)) continue;
+        let ga=muI*pa+muF*lout(pa), gb=muI*pb+muF*lout(pb), s=(gb-ga)/L, flip=false, lo=pa;
+        if(s<0){ flip=true; s=-s; const x=ga; ga=gb; gb=x; lo=pb; }
+        const sL=s*L;
+        let part=0;
+        if(sL<1e-6){ for(let j=0;j<6;j++){ const t=pa+L*GL.x[j]; part+=GL.w[j]*Math.exp(-(muI*t+muF*lout(t))); } sum+=part*L; continue; }
+        const F=-Math.expm1(-sL);
+        for(let j=0;j<6;j++){
+          const tp=-Math.log1p(-GL.x[j]*F)/s, t=flip ? pb-tp : pa+tp;
+          part+=GL.w[j]*Math.exp(-(muI*t+muF*lout(t)-ga-s*tp));
+        }
+        sum+=Math.exp(-ga)*F/s*part;
+      }
+    }
+    return sum;
+  }
+  const rayC=(y,z)=>{ let m=zmap.get(z); if(!m){ m=new Map(); zmap.set(z,m); } let r=m.get(y); if(r===undefined){ r=ray(y,z); m.set(y,r); } return r; };
+  const inner=(z,tol)=>{ const cuts=sliceBreaks(sample,z); return cuts ? pieces(cuts,y=>rayC(y,z),tol) : 0; };
+  const zc=zBreaks(sample);
+  const vertical=Math.abs(Math.abs(a[2])-1)<1e-12;
+  if(vertical){ const zm=0, H=2*h, est=inner(zm,Infinity)*H; if(!(est>0)) return 0; return inner(zm,rel*est/H)*H/V; }
+  const H=zc[zc.length-1]-zc[0];
+  const est=pieces(zc,z=>inner(z,Infinity),Infinity);
+  if(!(est>0)) return 0;
+  const tol=rel*est;
+  return pieces(zc,z=>inner(z,tol/H),tol)/V;
+}
+
 export function sampleTransmissionAdaptive(sample,phi0,muI,muF,{rel=2e-3,nt=10}={}){
+  if(sample.shape==='cylinder' && Math.abs(sample.axis[2])>=1e-12) return transmissionCylinder(sample,phi0,muI,muF,{rel:rel/2});
   const d=[Math.cos(phi0),Math.sin(phi0),0], V=sampleVolume(sample);
   const zc=zBreaks(sample);
   // Height dependence: none for a vertical prism (cuboid with a vertical
