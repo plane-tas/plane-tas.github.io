@@ -504,8 +504,11 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
     const inner=inverse(core2);
     Minv=matmul(matmul(matmul(matmul(B,A),inner),transpose(A)),transpose(B));
     // Popovici parts of R0 and Rmon (see the prefactor below).  The monitor
-    // is half way between monochromator and sample and large enough to take
-    // the whole incident beam (1 m x 1 m; its size then no longer matters).
+    // is half way between monochromator and sample with in-plane coordinates
+    // only (along the beam, unused, and across it, 1 m): it takes the whole
+    // beam horizontally and is a point in the vertical.  A McStas check with
+    // a vertically focusing monochromator at fixed Ef gave the same hw
+    // dependence for 1 m x 1 m and 2 mm high monitors (within 0.5 %).
     try{
       const Lm=L1/2, f2=submatrix(F,[0,1],[0,1]), i4=[0,1,2,3];
       const t=zeros(2,7), d=zeros(4,7);
