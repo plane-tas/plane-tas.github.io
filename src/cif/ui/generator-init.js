@@ -173,6 +173,39 @@ async function initializeCifGenerator(){
       fn.renderCifStructureIfVisible();
     });
 
+    // Structure editor › Positions (not inside the input pane): an edited site
+    // (element, x, y, z, occupancy, Biso, Uij) makes the Structure, Atoms and
+    // Spins follow the editor, also for a file selected in the sidebar or
+    // loaded here, as any other structure input does.
+    const siteKeys=structure=>(structure?.asymmetricSites||[]).map((s,i)=>({key:fn.momentKey({...s,siteIndex:i}),xyz:[s.x,s.y,s.z].map(Number)}));
+    const positionsEdited=ev=>{
+      if(!ev.target?.closest?.('#cifAtomRows, #cifAtomDetailedRows')) return;
+      // Spins set on a site stay with it when its element (and so its key,
+      // e.g. 0:Mn1 → 0:Eu1) changes: the shown settings are kept first.
+      const before=siteKeys(fn.currentStructureForViewer()?.structure);
+      for(const [k,v] of fn.currentMomentSettings()) cifState.structureMomentSettings.set(k,v);
+      // A magnetic file (mCIF) stays the source: its moments and magnetic
+      // symmetry are not in the editor; changed elements are shown on it
+      // (currentStructureForViewer).
+      const pref=cifState.cifStructureSourcePreference;
+      const file=pref==="selected" ? getSelectedCifStructure() : pref==="loaded" ? cifState.loadedGeneratorCifStructure : null;
+      if((pref==="selected" || pref==="loaded") && !file?.magnetic) cifState.cifStructureSourcePreference="generated";
+      // (The structure after the edit is built from the editor; the tables
+      // are redrawn below, after the settings are moved.)
+      const after=siteKeys(fn.currentStructureForViewer()?.structure), m=cifState.structureMomentSettings;
+      after.forEach((s,i)=>{
+        const b=before[i];
+        if(b && b.key!==s.key && m.has(b.key) && b.xyz.every((v,j)=>Math.abs(v-s.xyz[j])<1e-6)) m.set(s.key,{...m.get(b.key)});
+      });
+      fn.invalidateGeneratedCif();
+      physicalEditorChanged(ev);
+      fn.renderCifStructureIfVisible();
+    };
+    for(const type of ["input","change"]) $("cifGeneratorPanel")?.addEventListener(type,ev=>{
+      if(inputPane?.contains(ev.target)) return;   // handled above
+      positionsEdited(ev);
+    });
+
     $("cifReloadCurrent")?.addEventListener("click",()=>{
       const text=getSelectedCifText(),name=getSelectedCifFileName()||'selected_structure.cif';
       if(!text){fn.setCifGeneratorMessage('No source CIF/mCIF is available to reload.',true);return;}

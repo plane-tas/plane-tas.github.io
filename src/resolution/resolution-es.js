@@ -167,7 +167,9 @@ function chord(sample,p0,d){
 // decays (importance sampling of exp(−μi t) from where it enters), so
 // that the thin layer that scatters in a strongly absorbing sample is
 // resolved for any μ.  Lout along kf (at phi0 from ki in the plane); μ in 1/m.
-function absorbingPoints(sample,phi0,muI,muF,{ny=31,nz=11,nk=8}={}){
+// incidentPoints: the points and their weights w with the incident part
+// only (Σ w f ≈ ∫ exp(−μi Lin) f dV); absorbingPoints adds exp(−μf Lout).
+function incidentPoints(sample,muI,{ny=31,nz=11,nk=8}={}){
   const corners=[];
   if(sample.shape==='box'){
     const [[e1,L1],[e2,L2],[e3,L3]]=sample.edges;
@@ -178,8 +180,8 @@ function absorbingPoints(sample,phi0,muI,muF,{ny=31,nz=11,nk=8}={}){
   }
   const ys=corners.map(c=>c[1]), zs=corners.map(c=>c[2]);
   const y0=Math.min(...ys), y1=Math.max(...ys), z0=Math.min(...zs), z1=Math.max(...zs);
-  const dy=(y1-y0)/ny, dz=(z1-z0)/nz, dA=dy*dz, ki=[1,0,0], out=[Math.cos(phi0),Math.sin(phi0),0];
-  const pts=[], q=[];
+  const dy=(y1-y0)/ny, dz=(z1-z0)/nz, dA=dy*dz, ki=[1,0,0];
+  const pts=[], w=[];
   let vRays=0;
   for(let a=0;a<ny;a++) for(let b=0;b<nz;b++){
     const p0=[0,y0+(a+0.5)*dy,z0+(b+0.5)*dz], c=chord(sample,p0,ki);
@@ -189,20 +191,213 @@ function absorbingPoints(sample,phi0,muI,muF,{ny=31,nz=11,nk=8}={}){
     const mass=muI*len>1e-9 ? f/muI : len;            // ∫0^len exp(−μi t) dt
     for(let k=0;k<nk;k++){
       const u=(k+0.5)/nk, t=muI*len>1e-9 ? -Math.log1p(-u*f)/muI : u*len;
-      const r=[p0[0]+c[0]+t,p0[1],p0[2]];
-      pts.push(r); q.push(dA*mass/nk*Math.exp(-muF*exitPath(sample,r,out)));
+      pts.push([p0[0]+c[0]+t,p0[1],p0[2]]); w.push(dA*mass/nk);
     }
   }
   // The rays hold the volume vRays of the grid across the beam: scaled to the
   // volume of the sample (no absorption: exactly the volume).
   const s=vRays>0 ? sampleVolume(sample)/vRays : 0;
-  return {pts,q:q.map(x=>x*s)};
+  return {pts,w:w.map(x=>x*s)};
+}
+// The weights are scaled so that Σ q = A V with the transmission A of
+// sampleTransmission (the grid of points gives the distribution over the
+// sample, the adaptive integral its total).
+function absorbingPoints(sample,phi0,muI,muF,opts){
+  const {pts,w}=incidentPoints(sample,muI,opts), out=[Math.cos(phi0),Math.sin(phi0),0];
+  const q=w.map((x,k)=>x*Math.exp(-muF*exitPath(sample,pts[k],out)));
+  const sum=q.reduce((s,x)=>s+x,0), A=sampleTransmission(sample,phi0,muI,muF);
+  const f=sum>0 && A>0 ? A*sampleVolume(sample)/sum : 1;
+  return {pts,q:q.map(x=>x*f)};
+}
+// ∫ exp(−g) over a step of length L where g goes linearly from ga to gb.
+function expStep(L,ga,gb){
+  const d=gb-ga;
+  if(ga>745 && gb>745) return 0;
+  return Math.abs(d)<1e-9 ? L*Math.exp(-ga) : L*Math.exp(-Math.min(ga,gb))*(-Math.expm1(-Math.abs(d)))/Math.abs(d);
+}
+// Where the exit face changes along a ray (cuboid): the steps are split
+// there, so that g is linear on every step.
+function exitBreaks(sample,ray,d){
+  if(sample.shape!=='box') return null;
+  const len=ray.t[ray.t.length-1], f=[];
+  for(const [e,L] of sample.edges){
+    const de=d[0]*e[0]+d[1]*e[1]+d[2]*e[2];
+    if(Math.abs(de)<=1e-12) continue;
+    // l(t) = ((±L/2) − (r0 + t x)·e)/de: a + b t
+    const r0e=ray.x0*e[0]+ray.y*e[1]+ray.z*e[2];
+    f.push([((de>0 ? L/2 : -L/2)-r0e)/de,-e[0]/de]);
+  }
+  const out=[];
+  for(let i=0;i<f.length;i++) for(let j=i+1;j<f.length;j++){
+    const db=f[i][1]-f[j][1]; if(Math.abs(db)<1e-15) continue;
+    const t=(f[j][0]-f[i][0])/db; if(t>0 && t<len) out.push(t);
+  }
+  return out.length ? out : null;
+}
+// ------------------------------------------------ transmission (adaptive) --
+// A = (1/V) ∫_V exp(−μi Lin − μf Lout) dV in the frame of ki (ki = +x, kf =
+// d in the x–y plane), as nested integrals: over z, over y, and along the
+// ray (x).  Along the ray the exponent g = μi t + μf Lout is linear between
+// the points where the exit face changes (cuboid: found exactly, so the
+// integral along the ray is exact; cylinder: the steps also follow the
+// incident decay), and exp(−g) is integrated exactly on each step.  Across
+// the beam, adaptive Simpson integration between the places where the
+// rays start to cross another face (corners of the cross-section, where
+// the integrand has kinks): it refines where the integrand changes, so the
+// thin layers that scatter in a strong absorber are followed, whatever μ.
+function rayExp(sample,muI,muF,d,y,z,nt){
+  const c=chord(sample,[0,y,z],[1,0,0]);
+  if(!c) return 0;
+  const len=c[1]-c[0];
+  let ts;
+  if(sample.shape==='box'){
+    ts=[0,len];
+    const br=exitBreaks(sample,{x0:c[0],y,z,t:[0,len]},d); if(br) ts.push(...br);
+  }else{
+    ts=[];
+    for(let k=0;k<=nt;k++) ts.push(len*k/nt);
+    if(muI*len>1e-9){ const f=-Math.expm1(-muI*len); for(let k=1;k<nt;k++) ts.push(-Math.log1p(-f*k/nt)/muI); }
+    // a strongly attenuated exit: steps also close to the far end
+    if(muF*len>1){ for(let k=1;k<nt;k++){ const u=k/nt; ts.push(len*(1-u*u*u)); } }
+  }
+  ts.sort((a,b)=>a-b);
+  let sum=0, gPrev=0, xPrev=0, first=true;
+  for(const t of ts){
+    if(!first && t-xPrev<=1e-15*len) continue;
+    const g=muI*t+muF*exitPath(sample,[c[0]+t,y,z],d);
+    if(!first) sum+=expStep(t-xPrev,gPrev,g);
+    gPrev=g; xPrev=t; first=false;
+  }
+  return sum;
+}
+// Adaptive Simpson of f on [a, b] to the absolute tolerance tol.
+function simpson(f,a,b,tol,depth=18,minDepth=3){
+  const m=(a+b)/2, fa=f(a), fm=f(m), fb=f(b);
+  const whole=(b-a)/6*(fa+4*fm+fb);
+  const rec=(a,b,fa,fm,fb,whole,tol,depth)=>{
+    const m=(a+b)/2, l=(a+m)/2, r=(m+b)/2, fl=f(l), fr=f(r);
+    const left=(m-a)/6*(fa+4*fl+fm), right=(b-m)/6*(fm+4*fr+fb), both=left+right;
+    // at least minDepth halvings (no false convergence on a few points)
+    if(depth<=0 || (18-depth>=minDepth && Math.abs(both-whole)<=15*tol)) return both+(both-whole)/15;
+    return rec(a,m,fa,fl,fm,left,tol/2,depth-1)+rec(m,b,fm,fr,fb,right,tol/2,depth-1);
+  };
+  return rec(a,b,fa,fm,fb,whole,tol,depth);
+}
+// Corners of the cuboid; the rim circles of the cylinder (n points each).
+function boxCorners(sample){
+  const [[e1,L1],[e2,L2],[e3,L3]]=sample.edges, out=[];
+  for(const a of [-0.5,0.5]) for(const b of [-0.5,0.5]) for(const c of [-0.5,0.5]) out.push([0,1,2].map(i=>a*L1*e1[i]+b*L2*e2[i]+c*L3*e3[i]));
+  return out;
+}
+// y where the cross-section at height z has corners (cuboid: where the
+// plane cuts the edges; cylinder: where it cuts the rims, and the ends of
+// the cross-section), sorted with the ends first and last; null: empty.
+function sliceBreaks(sample,z){
+  const ys=[];
+  if(sample.shape==='box'){
+    const C=boxCorners(sample), E=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+    for(const [i,j] of E){
+      const a=C[i], b=C[j], da=a[2]-z, db=b[2]-z;
+      if(Math.abs(b[2]-a[2])<1e-15){ if(Math.abs(da)<1e-15) ys.push(a[1],b[1]); continue; }
+      if(da*db<=0){ const u=da/(a[2]-b[2]); ys.push(a[1]+u*(b[1]-a[1])); }
+    }
+  }else{
+    const ax=sample.axis, R=sample.diameter/2, h=sample.length/2, [p1,p2]=across(ax);
+    // rims: c ax + R (cos u p1 + sin u p2), z fixed: a cos u + b sin u = z − c ax_z
+    for(const c of [-h,h]){
+      const A=R*p1[2], B=R*p2[2], rhs=z-c*ax[2], r=Math.hypot(A,B);
+      if(r<1e-15 || Math.abs(rhs)>r) continue;
+      const base=Math.atan2(B,A), dlt=Math.acos(Math.max(-1,Math.min(1,rhs/r)));
+      for(const u of [base+dlt,base-dlt]) ys.push(c*ax[1]+R*(Math.cos(u)*p1[1]+Math.sin(u)*p2[1]));
+    }
+    // ends of the cross-section: bisection on the chord along y
+    const hasY=y=>!!chord(sample,[0,y,z],[1,0,0]);
+    const ext=Math.hypot(R,h)*1.01;
+    let mid=null;
+    for(let k=0;k<=64 && mid===null;k++){ const y=-ext+2*ext*k/64; if(hasY(y)) mid=y; }
+    for(const y of ys) if(mid===null && hasY(y)) mid=y;
+    if(mid===null) return ys.length>=2 ? [Math.min(...ys),Math.max(...ys)] : null;
+    const edge=(lo,hi)=>{ for(let k=0;k<60;k++){ const m=(lo+hi)/2; if(hasY(m)) hi=m; else lo=m; } return hi; };
+    ys.push(edge(-ext,mid),-edge(-ext,-mid));
+  }
+  if(ys.length<2) return null;
+  const lo=Math.min(...ys), hi=Math.max(...ys);
+  if(!(hi>lo)) return null;
+  return [...new Set(ys.map(v=>Number(v.toPrecision(12))))].sort((a,b)=>a-b);
+}
+function zBreaks(sample){
+  if(sample.shape==='box') return [...new Set(boxCorners(sample).map(c=>Number(c[2].toPrecision(12))))].sort((a,b)=>a-b);
+  const ax=sample.axis, R=sample.diameter/2, h=sample.length/2, e=R*Math.sqrt(Math.max(0,1-ax[2]*ax[2]));
+  return [...new Set([-h*ax[2]-e,-h*ax[2]+e,h*ax[2]-e,h*ax[2]+e].map(v=>Number(v.toPrecision(12))))].sort((a,b)=>a-b);
+}
+// Each piece in the variable s, y = a + (b − a)(1 − cos πs)/2: points close
+// up at the ends, where a curved boundary gives the square-root behaviour of
+// the chord (smooth in s).
+const piecewise=(cuts,f,tol,curved,minDepth=3)=>{
+  let sum=0;
+  if(!curved){ for(let k=0;k+1<cuts.length;k++) if(cuts[k+1]>cuts[k]) sum+=simpson(f,cuts[k],cuts[k+1],tol/(cuts.length-1),18,minDepth); return sum; }
+  for(let k=0;k+1<cuts.length;k++){
+    const a=cuts[k], w=cuts[k+1]-a; if(!(w>0)) continue;
+    const g=s=>{ const y=a+w*(1-Math.cos(Math.PI*s))/2; return f(y)*w*Math.PI/2*Math.sin(Math.PI*s); };
+    sum+=simpson(g,0,1,tol/(cuts.length-1),18,minDepth);
+  }
+  return sum;
+};
+export function sampleTransmissionAdaptive(sample,phi0,muI,muF,{rel=2e-3,nt=10}={}){
+  const d=[Math.cos(phi0),Math.sin(phi0),0], V=sampleVolume(sample);
+  const zc=zBreaks(sample);
+  // Height dependence: none for a vertical prism (cuboid with a vertical
+  // edge, vertical cylinder): one slice.
+  const vertical=sample.shape==='box' ? sample.edges.some(([e])=>Math.abs(Math.abs(e[2])-1)<1e-12) : Math.abs(Math.abs(sample.axis[2])-1)<1e-12;
+  const curved=sample.shape!=='box';
+  // A horizontal cylinder: each horizontal slice is a rectangle (length
+  // along the axis, width 2√(R² − z²)), so the slice is a cuboid as far as
+  // horizontal rays go (exact along the ray, as for a cuboid).
+  const flat=curved && Math.abs(sample.axis[2])<1e-12;
+  const sliceAt=z=>{
+    if(!flat) return sample;
+    const ax=sample.axis, R=sample.diameter/2, w=Math.sqrt(Math.max(0,R*R-z*z)), n=Math.hypot(ax[0],ax[1]);
+    return {shape:'box',edges:[[ax,sample.length],[[-ax[1]/n,ax[0]/n,0],2*w],[[0,0,1],4*(R+sample.length)]]};
+  };
+  const inner=(z,tol)=>{
+    const s=sliceAt(z), cuts=sliceBreaks(s,z);
+    return cuts ? piecewise(cuts,y=>rayExp(s,muI,muF,d,y,z,nt),tol,curved && !flat) : 0;
+  };
+  // tolerance: relative to an estimate of the integral (the first pass)
+  const zm=(zc[0]+zc[zc.length-1])/2, H=zc[zc.length-1]-zc[0];
+  // Tolerance: rel times a first estimate (Simpson on each piece once).
+  const est=vertical ? inner(zm,Infinity)*H : piecewise(zc,z=>inner(z,Infinity),Infinity,curved,1);
+  if(!(est>0)) return 0;
+  const tol=rel*est;
+  if(vertical) return inner(zm,tol/H)*H/V;
+  return piecewise(zc,z=>inner(z,tol/H),tol,curved,2)/V;
 }
 // Transmission of the sample for scattering from ki to kf, averaged over its
 // volume (uniform illumination; the usual absorption factor A).
 export function sampleTransmission(sample,phi0,muI,muF){
-  const {q}=absorbingPoints(sample,phi0,muI,muF);
-  return q.reduce((s,x)=>s+x,0)/sampleVolume(sample);
+  return sampleTransmissionAdaptive(sample,phi0,muI,muF);
+}
+// The sample turned by ang (rad) about z (vectors of box edges or the axis).
+export function rotateSampleZ(sample,ang){
+  const c=Math.cos(ang), s=Math.sin(ang), r=v=>[c*v[0]-s*v[1],s*v[0]+c*v[1],v[2]];
+  return sample.shape==='box'
+    ? {...sample,edges:sample.edges.map(([e,L])=>[r(e),L])}
+    : {...sample,axis:r(sample.axis)};
+}
+// Transmission A at nodes [psi, tt] (deg) of a sample given in its own frame
+// (the U–V plane is x–y): ki along psi from x, the scattering angle tt (2θ,
+// unsigned) turned by sign (the sample scattering sign) from ki.  A vertical
+// cylinder looks the same from every psi: one value per tt.
+export function transmissionNodes(sample,muI,muF,sign,nodes){
+  const out=new Float64Array(nodes.length), D2R=Math.PI/180;
+  const round=sample.shape==='cylinder' && Math.abs(Math.abs(sample.axis[2])-1)<1e-12, byTT=new Map();
+  nodes.forEach(([psi,tt],k)=>{
+    if(round && byTT.has(tt)){ out[k]=byTT.get(tt); return; }
+    const v=sampleTransmissionAdaptive(rotateSampleZ(sample,-(round ? 0 : psi)*D2R),sign*tt*D2R,muI,muF);
+    if(round) byTT.set(tt,v);
+    out[k]=v;
+  });
+  return out;
 }
 
 // p: {ki, kf, thetaM, thetaA, phi0 (rad: 2θS), L0..L3, source / crystal /

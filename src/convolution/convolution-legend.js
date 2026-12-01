@@ -1,5 +1,6 @@
 import {fixedText} from '../core/number-format.js';
 import {readTasSense} from '../core/tas-conventions.js';
+import {conditionCells, CONDITION_COLUMNS} from '../resolution/condition-text.js';
 // Legend of the 1D cut: one row per curve, in columns chosen by the user.
 // Pure text from a curve's points and recorded settings; the page (option
 // texts of the instrument and integration selects) is reached only through
@@ -8,32 +9,26 @@ import {readTasSense} from '../core/tas-conventions.js';
 // Numbers as written in the legend: at most d decimals, no "-0".
 export const fmt=fixedText;
 
-// Columns, in display order.  `on`: shown by default.
-export const LEGEND_COLS=[
-  {id:'pos',head:'(H, K, L)',on:true},{id:'hw',head:'ħω',on:true},
-  {id:'inst',head:'Inst.',on:false},{id:'sense',head:'Sense',on:true},
-  {id:'fixed',head:'Fixed',on:true},
-  {id:'mono',head:'Mono',on:false},{id:'ana',head:'Ana',on:false},
-  {id:'focus',head:'Ana HF',on:true},{id:'col',head:'Collimator',on:true},
-  {id:'approx',head:'Approx.',on:true},{id:'integ',head:'Integration',on:false}];
+// Columns, in display order, by group (the Show boxes choose the groups):
+// position, the condition (as in Simulation › comparison:
+// condition-text.js) and Scheme (approximation, integration, absorption).
+export const LEGEND_GROUPS=[
+  {id:'position',head:'position',cols:[{id:'pos',head:'position'}]},
+  {id:'condition',head:'condition',cols:CONDITION_COLUMNS.map(([id,head])=>({id,head}))},
+  {id:'scheme',head:'Scheme',cols:[{id:'scheme',head:'Scheme'}]}];
+export const LEGEND_COLS=LEGEND_GROUPS.flatMap(g=>g.cols);
 
-// The chosen columns are kept in the browser as {shown, known}: a column
-// added later (not in known) starts with its default.  A plain array is the
-// first version, which had no ħω column.
-const LEGEND_KEY='plane-tas-convolution-legend-columns';
-const defaultColumns=()=>new Set(LEGEND_COLS.filter(c=>c.on).map(c=>c.id));
+// The groups shown are kept in the browser (all by default).
+const LEGEND_KEY='plane-tas-convolution-legend-groups';
 export function loadLegendColumns(){
   try{
     const v=JSON.parse(localStorage.getItem(LEGEND_KEY)||'null');
-    const shown=Array.isArray(v) ? v : v?.shown;
-    const known=Array.isArray(v) ? LEGEND_COLS.map(c=>c.id).filter(id=>id!=='hw') : v?.known;
-    if(Array.isArray(shown) && Array.isArray(known))
-      return new Set(LEGEND_COLS.filter(c=>known.includes(c.id) ? shown.includes(c.id) : c.on).map(c=>c.id));
+    if(Array.isArray(v?.shown)) return new Set(LEGEND_GROUPS.map(g=>g.id).filter(id=>v.shown.includes(id)));
   }catch(_e){}
-  return defaultColumns();
+  return new Set(LEGEND_GROUPS.map(g=>g.id));
 }
 export function saveLegendColumns(shown){
-  try{ localStorage.setItem(LEGEND_KEY,JSON.stringify({shown:[...shown],known:LEGEND_COLS.map(c=>c.id)})); }catch(_e){}
+  try{ localStorage.setItem(LEGEND_KEY,JSON.stringify({shown:[...shown]})); }catch(_e){}
 }
 
 const yes=v=>v===true || v==='true';
@@ -73,32 +68,6 @@ export function radialArcmin(si,E){
   const af=2*Math.atan(w*n*s/2/L2)*180/Math.PI;
   return af*60*Math.sqrt(8*Math.log(2)/12);
 }
-// Horizontal collimation "1st-2nd-3rd-4th": blank = open, SM(m) for a
-// supermirror guide, the equivalent divergence with (R) for a radial 3rd.
-function collimationText(si,settings,E0){
-  const col=['div1h','div2h','div3h','div4h'].map(id=>{ const v=String(si[id]??'').trim(); return v==='' ? 'open' : v; });
-  if(yes(si.gm1)) col[0]=`SM(${String(si.div1m??'').trim()||'?'})`;
-  if(si.coll3Type==='radial'){
-    let a=settings?.derived?.radial3Arcmin;
-    if(!Number.isFinite(a)) a=radialArcmin(si,E0);
-    col[2]=Number.isFinite(a) ? `${Math.round(a)}(R)` : 'radial';
-  }
-  return col.join('-');
-}
-// Horizontal focusing of the analyzer: "on (7)" with the number of blades,
-// or "off".
-function anaHFText(si){
-  const n=String(si.anaHB??'').trim();
-  return yes(si.anaHF) ? `on${n ? ` (${n})` : ''}` : 'off';
-}
-// Instrument: the preset name without the site ("HODACA/HER@JRR3" ->
-// "HODACA/HER"), with the setting when it is not the plain TAS one.
-function instrumentText(si,lookup){
-  const v=String(si.instrument??''); if(!v) return '';
-  const name=(lookup.instrumentName?.(v) || v.replace(/\.json$/i,'').replace(/^\d+_/,'')).replace(/\s*@.*$/,'');
-  const t=String(si.instrumentType??'');
-  return t && t!=='tas' ? `${name} (${lookup.instrumentTypeName?.(v,t)||t})` : name;
-}
 // Integration of a 1D curve: "Grid σ/3 (21³)" or "MC 3000" (the option text
 // without its accuracy range).
 function integrationText(cv,lookup){
@@ -111,25 +80,44 @@ function integrationText(cv,lookup){
   return mode;
 }
 
-// Legend values of a curve {pts, label, method, settings}, by column id.
-// lookup: {instrumentName(value), instrumentTypeName(value, type),
-// optionText(selectId, value)} for names shown on the page.
+// Legend values of a curve {pts, label, method, settings}, by column id
+// (multi-line texts, as in Simulation).  lookup: {instrumentName(value),
+// instrumentTypeName(value, type), instrumentTypes(value) (number of
+// settings, for the selected instrument), optionText(selectId, value)}.
 export function legendFields(k,lookup={}){
   const pts=k.pts||[];
-  const pos=pts.length ? qText(pts) : (k.label||'');
-  const hw=pts.length ? hwText(pts) : '';
-  const si=k.settings?.instrument;
-  const approx=si?.method||k.method||'';
-  if(!si) return {pos,hw,approx};
-  const e=Number(si.energy);
-  return {pos,hw,approx,
-    // Sense: all three signs (files saved with a Geometry: W / anti-W).
-    inst:instrumentText(si,lookup),sense:si.sense===undefined ? '' : readTasSense(si.sense,si.geometry),
-    fixed:`${si.energyMode==='Ei fixed' ? 'Ei' : 'Ef'}${Number.isFinite(e) ? ` (${fmt(e,3)})` : ''}`,
-    mono:String(si.monoCrystal??''),ana:String(si.anaCrystal??''),focus:anaHFText(si),
-    col:collimationText(si,k.settings,pts[0]?.E??0),integ:integrationText(k.settings?.convolution,lookup)};
+  const pos=pts.length ? `${qText(pts)}\nħω=${hwText(pts)} meV` : (k.label||'');
+  const si=k.settings?.instrument, cv=k.settings?.convolution;
+  const scheme=[si?.method||k.method||'',integrationText(cv,lookup),`Absorption: ${cv?.convAbsorption1D==='on' ? 'on' : 'off'}`].filter(Boolean).join('\n');
+  if(!si) return {pos,scheme};
+  // Ei and Ef: the fixed one, the other from ħω (a range when ħω moves).
+  const e=Number(si.energy), eiFixed=si.energyMode==='Ei fixed';
+  const E0=pts[0]?.E??0, E1=pts[pts.length-1]?.E??E0;
+  const other=E=>eiFixed ? e-E : e+E;
+  const n3=v=>Number.isFinite(v) ? String(Number(v.toFixed(3))) : '?';
+  const moving=Math.abs(E1-E0)>1e-9 ? `${n3(other(E0))}~${n3(other(E1))}` : n3(other(E0));
+  const fixed=Number.isFinite(e) ? n3(e) : '?';
+  let radial3;
+  if(si.coll3Type==='radial'){ radial3=k.settings?.derived?.radial3Arcmin; if(!Number.isFinite(radial3)) radial3=radialArcmin(si,E0); }
+  const v=String(si.instrument??'');
+  const typeName=()=>{
+    const t=String(si.instrumentType??''); if(!t) return '';
+    const several=lookup.instrumentTypes?.(v);
+    if(several!==undefined ? several<=1 : t==='tas') return '';
+    return lookup.instrumentTypeName?.(v,t)||t;
+  };
+  const src={
+    value:id=>si[id]===undefined || si[id]===null ? '' : String(si[id]),
+    on:id=>yes(si[id]),
+    text:id=>lookup.optionText?.(id,si[id])||String(si[id]??'?'),
+    instName:()=>v ? (lookup.instrumentName?.(v) || v.replace(/\.json$/i,'').replace(/^\d+_/,'')).replace(/\s*@.*$/,'') : '',
+    typeName
+  };
+  const cells=conditionCells(src,{sense:si.sense===undefined ? '' : readTasSense(si.sense,si.geometry),
+    Ei:eiFixed ? fixed : moving,Ef:eiFixed ? moving : fixed,radial3});
+  return {pos,...cells,scheme};
 }
-// One line of the chosen columns (plot trace names, labels).
+// One line of the chosen columns (plot trace names).
 export function legendLine(fields,cols){
-  return cols.map(c=>fields[c.id] && c.id==='hw' ? `ħω = ${fields[c.id]}` : fields[c.id]).filter(Boolean).join(', ');
+  return cols.map(c=>fields[c.id]).filter(Boolean).map(t=>t.replace(/\n/g,', ')).join('; ');
 }

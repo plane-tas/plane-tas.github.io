@@ -21,7 +21,7 @@ export function installConvolutionMaps(context){
   // resolution matrices (shared with the time estimate).
   function prepare2D(){
     if(!state.interp) throw new Error('Load a dispersion file first.');
-    const base=collectResolutionBase(), rg=fns.ranges(), plane=fns.planeBasis(base,rg.W.value);
+    const base=fns.withAbsorption(collectResolutionBase(),'2D'), rg=fns.ranges(), plane=fns.planeBasis(base,rg.W.value);
     const A=fns.grid(rg.U.min,rg.U.max,rg.U.bin,MAX_TABLE_RANGE_POINTS.ab), Bv=fns.grid(rg.V.min,rg.V.max,rg.V.bin,MAX_TABLE_RANGE_POINTS.ab);
     const E=fns.grid(rg.E.min,rg.E.max,rg.E.bin,MAX_TABLE_RANGE_POINTS.E);
     // Resolution matrices: on a lattice of nodes, refined where needed (see
@@ -501,7 +501,9 @@ export function installConvolutionMaps(context){
     return [x,y];
   }
   function ellipseTraces(A,B,E,ia,ib,ie){
-    let base; try{ base=collectResolutionBase(); }catch(_e){ return {EU:[],EV:[],UV:[]}; }
+    // Absorption changes the shape only in Eckold-Sobolev (Cooper-Nathans and
+    // Popovici: the intensity only), so it is left out of the others.
+    let base; try{ base=collectResolutionBase(); try{ base=fns.withAbsorption(base,'2D'); }catch(_e){} if(base.approximation?.method!=='Eckold-Sobolev') base=fns.withoutAbsorption(base); }catch(_e){ return {EU:[],EV:[],UV:[]}; }
     const sig=JSON.stringify([base.config,base.approximation,base.col,base.mos,base.focusing,base.geom,base.lc?.a,base.lc?.b,base.lc?.c,state.volume.U,state.volume.V,sliceOffset(state.volume)]);
     if(ellCache.sig!==sig){ ellCache.clear(); ellCache.sig=sig; }
     const span=arr=>arr[arr.length-1]-arr[0];

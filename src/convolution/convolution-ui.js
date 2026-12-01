@@ -9,6 +9,7 @@
 // -csv.js; they share the object state and find each other's functions in fns.
 import {applyWhileTyping} from '../core/live-entry.js';
 import {CORRECTION_ENABLED} from '../resolution/ui/correction.js';
+import {setInstrumentSettings} from './instrument-settings.js';
 import {fmt} from './convolution-legend.js';
 import {enableWithPlot} from '../core/plot-bound-button.js';
 import {installConvolutionSettings} from './convolution-settings.js';
@@ -199,7 +200,7 @@ export function createConvolutionUI(deps){
     });
     // Estimated calculation time follows every input that changes it.
     for(const id of ['convSamples2D','convSamples1D','convGrid2D','convGrid1D','convIntegration2D','convIntegration1D','convPoints1D','convH0','convK0','convL0','convE0','convH1','convK1','convL1','convE1',
-      ...fns.RANGE_IDS,'convMethod2D','convMethod1D'])
+      ...fns.RANGE_IDS,'convMethod2D','convMethod1D','convAbsorption2D','convAbsorption1D','corrSource','corrFormula','corrDensity'])
       $(id)?.addEventListener('input',fns.scheduleEstimates), $(id)?.addEventListener('change',fns.scheduleEstimates);
     for(const id of fns.INPUT_IDS){ $(id)?.addEventListener('input',fns.saveInputs); $(id)?.addEventListener('change',fns.saveInputs); }
     for(const dim of ['2D','1D']) $(`convIntegration${dim}`)?.addEventListener('change',fns.showIntegration);
@@ -261,5 +262,12 @@ export function createConvolutionUI(deps){
   Object.assign(fns,{zlim, kept, num, vec, message, yieldUI, plotly, fitHeight, showConvTab, resizePlots, showPane, bindConvolutionUI});
   // For Sample › Dispersion (the Q-E maps): read a 2D Save CSV, and put its
   // settings in (as Load CSV does).
+  // For Resolution › Correction: the same instrument settings in its CSV files.
+  setInstrumentSettings({
+    snapshot:()=>({instrument:fns.settingsSnapshot('2D').instrument}),
+    line:(set,prefix)=>fns.settingsLine({instrument:set.instrument,convolution:{}},prefix),
+    read:(lines,re)=>fns.readSettings(lines,re),
+    apply:set=>fns.applySettings({instrument:set?.instrument||{},convolution:{}},'2D').filter(n=>!/^Calculated with /.test(n))
+  });
   return {bindConvolutionUI, parse2DText:fns.parse2DText, applyFileSettings:set=>fns.applySettings(set,'2D')};
 }

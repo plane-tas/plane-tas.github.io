@@ -17,8 +17,8 @@
 .convolution-file button{white-space:nowrap;flex:0 0 auto}
 .convolution-file input{flex:1 1 auto;min-width:0}
 /* One height for the boxes and buttons of the file row. */
-#resolutionConvolutionPane .convolution-file-row :is(select,button,input){height:2.25em;box-sizing:border-box}
-#resolutionConvolutionPane .convolution-file-row>button{white-space:nowrap}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) .convolution-file-row :is(select,button,input){height:2.25em;box-sizing:border-box}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) .convolution-file-row>button{white-space:nowrap}
 @container (max-width:560px){
   .convolution-file-card .convolution-row{grid-template-columns:minmax(0,1fr) auto}
   .convolution-file-card .convolution-row>label:first-child{grid-column:1/-1}
@@ -66,9 +66,9 @@
    text, so nothing moves when Grid / Monte Carlo or the estimate changes;
    the progress bar is always there (empty frame).  The first three have
    their caption above the box; the others line up with the boxes. */
-#resolutionConvolutionPane .convolution-box-head{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:calc(6px * var(--tas-density));align-items:end}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) .convolution-box-head{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:calc(6px * var(--tas-density));align-items:end}
 @container (max-width:720px){
-  #resolutionConvolutionPane .convolution-box-head{grid-template-columns:repeat(3,minmax(0,1fr))}
+  :is(#resolutionConvolutionPane,#resolutionCorrectionPane) .convolution-box-head{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 .convolution-box-head .convolution-integration{display:contents}
 .convolution-box-head>button{width:100%;min-width:0}
@@ -77,20 +77,21 @@
 .convolution-integration-detail{display:inline-grid;align-items:center;white-space:nowrap;min-width:0}
 .convolution-integration-detail>*{grid-area:1/1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .convolution-integration-detail>[hidden]{display:flex!important;visibility:hidden}
-#resolutionConvolutionPane .convolution-box-head :is(.convolution-head-field,.convolution-integration-detail label){display:flex;flex-direction:column;align-items:stretch;gap:calc(2px * var(--tas-density));min-width:0;white-space:nowrap}
-#resolutionConvolutionPane .convolution-box-head :is(.convolution-head-field,.convolution-integration-detail label) select{width:100%;min-width:0;flex:none}
-#resolutionConvolutionPane .convolution-box-head .convolution-caption{overflow:hidden;text-overflow:ellipsis}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) .convolution-box-head :is(.convolution-head-field,.convolution-integration-detail label){display:flex;flex-direction:column;align-items:stretch;gap:calc(2px * var(--tas-density));min-width:0;white-space:nowrap}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) .convolution-box-head :is(.convolution-head-field,.convolution-integration-detail label) select{width:100%;min-width:0;flex:none}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) .convolution-box-head .convolution-caption{overflow:hidden;text-overflow:ellipsis}
 /* Without a caption: the height of the boxes, at their level. */
-#resolutionConvolutionPane .convolution-box-head :is(.convolution-estimate,button.convolution-calc,.convolution-status){min-height:2.25em}
-#resolutionConvolutionPane .convolution-box-head .convolution-estimate{display:flex;align-items:center;margin:0;min-width:0;line-height:1.2;text-align:left;font-variant-numeric:tabular-nums}
-#resolutionConvolutionPane .convolution-box-head .convolution-status{display:flex;align-items:center;justify-content:center;min-width:0;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;padding:calc(2px * var(--tas-density)) calc(6px * var(--tas-density));border:calc(1px * var(--tas-density)) solid #9fb6cf;border-radius:calc(4px * var(--tas-density));background:linear-gradient(to right,#cfe0f2 var(--conv-progress,0%),#fff var(--conv-progress,0%));color:#1d3b5c;font-variant-numeric:tabular-nums;box-sizing:border-box}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) .convolution-box-head :is(.convolution-estimate,button.convolution-calc,.convolution-status){min-height:2.25em}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) .convolution-box-head .convolution-estimate{display:flex;align-items:center;margin:0;min-width:0;line-height:1.2;text-align:left;font-variant-numeric:tabular-nums}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) .convolution-box-head .convolution-status{display:flex;align-items:center;justify-content:center;min-width:0;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;padding:calc(2px * var(--tas-density)) calc(6px * var(--tas-density));border:calc(1px * var(--tas-density)) solid #9fb6cf;border-radius:calc(4px * var(--tas-density));background:linear-gradient(to right,#cfe0f2 var(--conv-progress,0%),#fff var(--conv-progress,0%));color:#1d3b5c;font-variant-numeric:tabular-nums;box-sizing:border-box}
 /* Calculate (blue) and Stop (red). */
-#resolutionConvolutionPane button.convolution-calc{background:linear-gradient(#3a7bc8,#1f5fa8);color:#fff;border-color:#174c88;box-shadow:0 1px 1px rgba(0,0,0,.18)}
-#resolutionConvolutionPane button.convolution-calc:hover{background:linear-gradient(#2f6db6,#174c88)}
-#resolutionConvolutionPane button.convolution-calc:active{background:#174c88;box-shadow:inset 0 1px 2px rgba(0,0,0,.3)}
-#resolutionConvolutionPane button.convolution-calc.convolution-stop{background:linear-gradient(#d23b2f,#b42318);border-color:#912018}
-#resolutionConvolutionPane button.convolution-calc.convolution-stop:hover{background:linear-gradient(#c02f24,#912018)}
-#resolutionConvolutionPane button.convolution-calc.convolution-stop:active{background:#912018}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) button.convolution-calc{background:linear-gradient(#3a7bc8,#1f5fa8);color:#fff;border-color:#174c88;box-shadow:0 1px 1px rgba(0,0,0,.18)}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) button.convolution-calc:hover{background:linear-gradient(#2f6db6,#174c88)}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) button.convolution-calc:active{background:#174c88;box-shadow:inset 0 1px 2px rgba(0,0,0,.3)}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) button.convolution-calc.convolution-stop{background:linear-gradient(#d23b2f,#b42318);border-color:#912018}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) button.convolution-calc.convolution-stop:hover{background:linear-gradient(#c02f24,#912018)}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) button.convolution-calc.convolution-stop:active{background:#912018}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) button.convolution-calc:disabled{background:#c9d3de;border-color:#b3bfcc;color:#fff;box-shadow:none;cursor:not-allowed}
 
 /* Save row (file name | Save CSV | Save figure | Set on Q-E, a .save-name-row)
    under the line: it saves the result. */
@@ -108,20 +109,20 @@
 /* Convolution: the captions of the Show row (Show:, ellipse:, line:,
    color scale:, to) and the check-box labels share one line height, so
    all of them sit on one line whatever the font. */
-#resolutionConvolutionPane .convolution-show-row :is(.convolution-show-title,.convolution-show-name,.convolution-zrange > span,.checkbox-label,.checkbox-label > span){line-height:1.3}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) .convolution-show-row :is(.convolution-show-title,.convolution-show-name,.convolution-zrange > span,.checkbox-label,.checkbox-label > span){line-height:1.3}
 .convolution-show-sep{align-self:stretch;width:0;border-left:calc(1px * var(--tas-density)) solid #c8ced6;margin:0 calc(2px * var(--tas-density))}
 /* 2D Show row: dispersion | ellipse: coherent incoherent | line: U V ħω,
    the groups parted by a thin vertical line, then the colour scale. */
-#convPane2D .convolution-show-group{display:inline-flex;align-items:center;gap:calc(6px * var(--tas-density))}
-#convPane2D .convolution-show-group ~ .convolution-show-group{border-left:1px solid #b5bcc4;padding-left:calc(10px * var(--tas-density));margin-left:calc(4px * var(--tas-density))}
-#convPane2D .convolution-show-name{white-space:nowrap}
+:is(#convPane2D,#corrPane2D) .convolution-show-group{display:inline-flex;align-items:center;gap:calc(6px * var(--tas-density))}
+:is(#convPane2D,#corrPane2D) .convolution-show-group ~ .convolution-show-group{border-left:1px solid #b5bcc4;padding-left:calc(10px * var(--tas-density));margin-left:calc(4px * var(--tas-density))}
+:is(#convPane2D,#corrPane2D) .convolution-show-name{white-space:nowrap}
 /* Colour scale of the 2D maps at the end of the Show row: "color scale:"
    min to max, then log I (the range is used with and without log I).  The
    values are shown with three significant digits (1.32e-8, 0.0132). */
 .convolution-zrange{margin-left:auto;display:inline-flex;align-items:center;gap:calc(5px * var(--tas-density));white-space:nowrap}
 .convolution-zrange input{width:calc(66px * var(--tas-density));min-width:calc(7ch + 10px)}
-#convPane2D .convolution-zrange .checkbox-label{display:inline-flex;margin-left:calc(6px * var(--tas-density))}
-#convPane2D .convolution-zrange input[type=checkbox]{width:auto;min-width:0}
+:is(#convPane2D,#corrPane2D) .convolution-zrange .checkbox-label{display:inline-flex;margin-left:calc(6px * var(--tas-density))}
+:is(#convPane2D,#corrPane2D) .convolution-zrange input[type=checkbox]{width:auto;min-width:0}
 /* The legend column boxes of the 1D cut take part in the Show row's wrapping. */
 .convolution-legend-columns{display:contents}
 
@@ -132,7 +133,7 @@
 .convolution-plot-col>.convolution-sliders{flex:0 0 auto;margin:0 0 calc(4px * var(--tas-density));grid-template-columns:max-content minmax(0,1fr) calc(80px * var(--tas-density))!important}
 .convolution-sliders input[type=number]{width:100%;max-width:none;min-width:0;text-align:right}
 /* Plain (not bold) row / column names and slider names. */
-#resolutionConvolutionPane :is(.convolution-range-name,.convolution-range-head),.convolution-sliders .convolution-slider-name{font-weight:400}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) :is(.convolution-range-name,.convolution-range-head),.convolution-sliders .convolution-slider-name{font-weight:400}
 .convolution-plot-frame{position:relative;flex:1 1 auto;min-width:0;min-height:calc(340px * var(--tas-density))}
 .convolution-plot{height:100%;min-height:calc(300px * var(--tas-density));min-width:0}
 
@@ -149,9 +150,11 @@
    the table scrolls sideways.  Click a row to highlight its curve. */
 .convolution-curve-table{--c1:calc(96px * var(--tas-density));--c2:calc(44px * var(--tas-density));width:100%;border-collapse:collapse;}
 .convolution-curve-table :is(th,td){white-space:nowrap;text-align:left;padding:calc(3px * var(--tas-density)) calc(5px * var(--tas-density))}
-.convolution-curve-table th{position:sticky;top:0;z-index:1;background:var(--table-head-bg);color:var(--table-head-color);font-weight:var(--table-head-weight);border-bottom:calc(1px * var(--tas-density)) solid #d8dde3}
+.convolution-curve-table thead{position:sticky;top:0;z-index:3}
+.convolution-curve-table th{background:var(--table-head-bg);color:var(--table-head-color);font-weight:var(--table-head-weight);border-bottom:calc(1px * var(--tas-density)) solid #d8dde3;vertical-align:bottom}
+.convolution-curve-table th.convolution-legend-group{text-align:center}
 .convolution-curve-table td{border-bottom:calc(1px * var(--tas-density)) solid #eef1f4;vertical-align:middle}
-.convolution-curve-table td.convolution-curve-field{min-width:3.2em}
+.convolution-curve-table td.convolution-curve-field{min-width:3.2em;white-space:pre;vertical-align:top;line-height:1.3}
 .convolution-curve-table button{padding:calc(1px * var(--tas-density)) calc(6px * var(--tas-density))}
 .convolution-curve-table tbody tr{cursor:pointer}
 .convolution-curve-table tbody tr:hover td{background:#f6f9fc}
@@ -163,6 +166,8 @@
 .convolution-curve-table tbody tr.selected td:nth-child(-n+2){background:#e3eefb}
 .convolution-curve-table :is(th,td):nth-child(1){left:0;width:var(--c1);min-width:var(--c1);max-width:var(--c1)}
 .convolution-curve-table :is(th,td):nth-child(2){left:var(--c1);width:var(--c2);min-width:var(--c2);max-width:var(--c2);box-shadow:inset -1px 0 #e3e7ec}
+/* The second head row (column names under a group) has no fixed columns. */
+.convolution-curve-table thead tr.convolution-legend-sub th{position:static;left:auto;width:auto;min-width:0;max-width:none;box-shadow:none;z-index:auto}
 /* Colour of a curve: a square colour picker (as in the CIF generator). */
 .convolution-color-pick{display:block;width:calc(30px * var(--tas-density));height:calc(22px * var(--tas-density));padding:calc(1px * var(--tas-density));border:calc(1px * var(--tas-density)) solid #c8ced6;border-radius:calc(3px * var(--tas-density));background:#fff;cursor:pointer;box-sizing:border-box}
 .convolution-color-pick::-webkit-color-swatch-wrapper{padding:0}
@@ -192,13 +197,18 @@
 /* Convolution labels the same size as the labels of the other tabs (the
    control text size, as in Q-E Range and Toolbox); the curve list uses the
    table size like every other table. */
-#resolutionConvolutionPane :is(.convolution-head-field,.convolution-row label,.convolution-range-head,.convolution-range-name,.convolution-show-row,.convolution-show-row .checkbox-label,.convolution-field,.convolution-status,.convolution-estimate,.convolution-message,.convolution-table-info,.convolution-keep-empty){font-size:var(--tas-control-text-size)!important}
+:is(#resolutionConvolutionPane,#resolutionCorrectionPane) :is(.convolution-head-field,.convolution-row label,.convolution-range-head,.convolution-range-name,.convolution-show-row,.convolution-show-row .checkbox-label,.convolution-field,.convolution-status,.convolution-estimate,.convolution-message,.convolution-table-info,.convolution-keep-empty){font-size:var(--tas-control-text-size)!important}
 
 /* Resolution › Correction (absorption). */
-#resolutionCorrectionPane .correction-card h3{margin:0 0 calc(6px * var(--tas-density))}
-#resolutionCorrectionPane .correction-material,#resolutionCorrectionPane .correction-range{grid-template-columns:repeat(4,minmax(0,1fr));align-items:end}
-#resolutionCorrectionPane .correction-apply{display:flex;flex-direction:row;align-items:center;gap:calc(4px * var(--tas-density));padding-bottom:calc(4px * var(--tas-density))}
-#resolutionCorrectionPane .correction-apply input{width:auto;margin:0}
-#resolutionCorrectionPane .correction-summary{margin:calc(6px * var(--tas-density)) 0;white-space:pre-line}
-#resolutionCorrectionPane .correction-plot{width:100%;height:calc(320px * var(--tas-density))}
+/* Correction: the material row; estimate, Calculate and status in the
+   columns they take in Convolution (after Approximation, Method, Spacing,
+   Absorption). */
+#resolutionCorrectionPane .correction-material{display:flex;flex-wrap:wrap;gap:calc(6px * var(--tas-density)) calc(12px * var(--tas-density));align-items:end;margin-bottom:calc(6px * var(--tas-density))}
+#resolutionCorrectionPane .correction-material label{display:flex;flex-direction:column;gap:calc(2px * var(--tas-density));min-width:0}
+#resolutionCorrectionPane .correction-material :is(select,input){height:2.25em;box-sizing:border-box}
+#resolutionCorrectionPane .correction-material #corrFormula{width:calc(220px * var(--tas-density))}
+#resolutionCorrectionPane .correction-material #corrDensity{width:calc(110px * var(--tas-density))}
 #resolutionCorrectionPane:has(#corrSource option[value="cif"]:checked) .corr-formula-field{display:none}
+#resolutionCorrectionPane .convolution-box-head>.convolution-estimate{grid-column:5}
+@container (max-width:720px){ #resolutionCorrectionPane .convolution-box-head>.convolution-estimate{grid-column:auto} }
+#resolutionCorrectionPane .correction-plot-1d .convolution-plot{height:calc(420px * var(--tas-density))}

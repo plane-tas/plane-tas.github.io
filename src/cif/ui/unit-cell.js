@@ -58,7 +58,7 @@ function resolvedViewerParent(source){
   if(!source?.structure?.magnetic)return null;
   const selected=getSelectedCifStructure();
   // A separately generated preview must not borrow unrelated selected-file metadata.
-  if(!selected || source.structure.asymmetricSites!==selected.asymmetricSites)return null;
+  if(!selected || fn.sitesOf(source.structure)!==selected.asymmetricSites)return null;
   const text=getSelectedCifText();
   const q=fn.propagationVectorsFromMcif(text,selected);
   if(q.length>1)return null;

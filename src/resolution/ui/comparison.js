@@ -1,7 +1,7 @@
 import {csvNameFromEntry, pngNameFromEntry, syncCsvNameTemplate} from '../../core/csv-name.js';
 import {inferOrthogonalInPlaneHKL} from '../resolution-core.js';
 import {selectedTasSense} from '../../app/dom-utils.js';
-import {CORRECTION_ENABLED} from './correction.js';
+import {conditionCells, CONDITION_COLUMNS} from '../condition-text.js';
 import {downloadBlob, downloadText} from '../../core/download.js';
 // Resolution: comparison of kept single-point results.
 // Part of the Resolution tab UI (see ../resolution-ui.js for how the parts are wired).
@@ -53,23 +53,18 @@ export function installResolutionComparison(ctx){
   const frameFor=(r,c)=>c==='lattice'&&r?.lattice ? r.lattice : c==='q'&&r?.qframe ? r.qframe : r;
   const keptSetting=()=>shared.keptResolutions.length ? {unit:shared.keptResolutions[0].unit,coords:shared.keptResolutions[0].coords} : null;
   const CURRENT_COLOR='#111';
-  // Condition of a result, in compact columns:
+  // Condition of a result, in compact columns (condition-text.js):
+  //   inst  instrument, its setting, sense; approx the approximation
   //   point "(1,0,0)\nħω=0 meV"
   //   mono  "PG(002), Ei=4.8 meV\nH: 30′, flat (1)\nV: 30′, focusing (7)" (mosaic, blades), ana (same, with Ef)
   //   sample "Cuboid W2×H2×T0.5 cm\nMount θ=90°, φ=0°" / "Cylinder ⌀1×L2 cm\nMount θ=0°, φ=0°"
   //   col   "H: 40-999-244(R)-999,\nV: 120-120-120-120"
   // ((R): radial 3rd collimator, the value being its equivalent divergence;
   // SM(m): supermirror guide of m-value m).
-  // One H or V line: "30′, flat (1)" — mosaic (arcmin), focusing (blades).
-  const focusText=(check,blades,mosaic)=>{
-    const n=String($(blades)?.value??'').trim()||'?', m=String($(mosaic)?.value??'').trim()||'?';
-    return `${m}′, ${$(check)?.checked ? 'focusing' : 'flat'} (${n})`;
-  };
   const pointCell=calc=>{ const f=v=>{ const n=Number(v); return Number.isFinite(n) ? String(Number(n.toFixed(4))) : String(v); }; return calc ? `(${f(calc.h)},${f(calc.k)},${f(calc.l)})\nħω=${f(calc.hw)} meV` : ''; };
   // Sense: all three signs (monochromator / sample / analyzer).
   const senseText=()=>selectedTasSense();
   const crystalText=id=>{ const el=$(id); return el?.selectedOptions?.[0]?.text || el?.value || '?'; };
-  const energyText=v=>{ const n=Number(v); return Number.isFinite(n) ? String(Number(n.toFixed(3))) : '?'; };
   // Sample shape and its direction (polar angles from Z and X), e.g.
   // "Cuboid W2×H2×T0.5 cm\nMount θ=90°, φ=0°" (cuboid normal, cylinder axis).
   const hklText=v=>`(${v.map(x=>{ const n=Number(x); return Number.isFinite(n) ? String(Number(n.toPrecision(6))) : '?'; }).join(' ')})`;
@@ -80,41 +75,26 @@ export function installResolutionComparison(ctx){
     const [theta,phi]=fn.sampleAngles(cyl ? 'A' : 'N');
     return {cyl,theta,phi,size:id=>raw(id)||'blank'};
   };
-  // (Absorption, when applied: its transmission at the point.)
-  const sampleCell=entry=>{
-    const s=sampleInfo(), d=`θ=${angleText(s.theta)}°, φ=${angleText(s.phi)}°`;
-    const a=entry?.result?.absorption;
-    const abs=a?.applied ? `\nAbsorption A=${Number(a.A.toPrecision(3))}` : '';
-    return (s.cyl
-      ? `Cylinder ⌀${s.size('sampleDcm')}×L${s.size('sampleHcm')} cm\nMount ${d}`
-      : `Cuboid W${s.size('sampleVcm')}×H${s.size('sampleHcm')}×T${s.size('sampleUcm')} cm\nMount ${d}`)+abs;
+  // The condition columns (condition-text.js, shared with the Convolution
+  // legend), read from the page; approx.: the approximation on its own.
+  const PAGE_SOURCE={
+    value:id=>{ const el=$(id); return el ? String(el.value??'') : ''; },
+    on:id=>!!$(id)?.checked,
+    text:id=>crystalText(id),
+    instName:()=>{ const sel=$('instrument'); return (sel?.selectedOptions?.[0]?.text||sel?.value||'').replace(/\s*@.*$/,''); },
+    typeName:()=>{ const t=$('instrumentType'); return t && t.options.length>1 ? (t.selectedOptions?.[0]?.text||t.value) : ''; }
   };
   const currentCondition=(entry)=>{
-    const value=id=>{ const raw=String($(id)?.value??'').trim(); return raw==='' ? 'blank' : raw; };
-    const sm=$('gm1')?.checked ? `SM(${value('div1m')})` : null;
-    const c3=entry?.result?.collimation3?.radial
-      ? `${Number.isFinite(entry.result.collimation3.fwhmArcmin) ? Math.round(entry.result.collimation3.fwhmArcmin) : '?'}(R)` : value('div3h');
     const en=entry?.result?.energies||{};
     const f=v=>{ const n=Number(v); return Number.isFinite(n) ? String(Number(n.toFixed(4))) : String(v); };
     const calc=entry?.calc||{};
-    // No analyzer (2-axis); a 4-circle with the analyzer has the TAS fields.
-    if(entry?.result?.diffraction && !entry.result.analyzer) return {
-      inst:instrumentLines(senseText().slice(0,2)),
-      point:`(${f(calc.h)},${f(calc.k)},${f(calc.l)})\nħω=0 meV`,
-      // (Cooper-Nathans: the mosaics only, no focusing.)
-      mono:`${crystalText('monoCrystal')}, Ei=${energyText(en.Ei)} meV\nH: ${value('mosMonoH')}′\nV: ${value('mosMonoV')}′`,
-      sample:sampleCell(entry),
-      ana:'—',
-      col:`H: ${[sm||value('div1h'),value('div2h'),value('div3h')].join('-')}\nV: ${[sm||value('div1v'),value('div2v'),value('div3v')].join('-')}`
-    };
-    return {
-      inst:instrumentLines(senseText()),
-      point:`(${f(calc.h)},${f(calc.k)},${f(calc.l)})\nħω=${f(calc.hw)} meV`,
-      mono:`${crystalText('monoCrystal')}, Ei=${energyText(en.Ei)} meV\nH: ${focusText('monoHF','monoHB','mosMonoH')}\nV: ${focusText('monoVF','monoVB','mosMonoV')}`,
-      sample:sampleCell(entry),
-      ana:`${crystalText('anaCrystal')}, Ef=${energyText(en.Ef)} meV\nH: ${focusText('anaHF','anaHB','mosAnaH')}\nV: ${focusText('anaVF','anaVB','mosAnaV')}`,
-      col:`H: ${[sm||value('div1h'),value('div2h'),c3,value('div4h')].join('-')}\nV: ${[sm||value('div1v'),value('div2v'),value('div3v'),value('div4v')].join('-')}`
-    };
+    const diffraction=!!(entry?.result?.diffraction && !entry.result.analyzer);
+    const r3=entry?.result?.collimation3?.radial ? (Number.isFinite(entry.result.collimation3.fwhmArcmin) ? entry.result.collimation3.fwhmArcmin : NaN) : undefined;
+    const cells=conditionCells(PAGE_SOURCE,{sense:diffraction ? senseText().slice(0,2) : senseText(),Ei:en.Ei,Ef:en.Ef,
+      radial3:diffraction ? undefined : r3,diffraction,angles:tag=>fn.sampleAngles(tag)});
+    return {...cells,approx:$('method')?.value||'',
+      // No analyzer (2-axis): ħω = 0.
+      point:`(${f(calc.h)},${f(calc.k)},${f(calc.l)})\nħω=${diffraction ? 0 : f(calc.hw)} meV`};
   };
   // The same condition, one value per field (Save CSV).
   const conditionFields=entry=>{
@@ -133,9 +113,6 @@ export function installResolutionComparison(ctx){
         W:s.cyl ? '' : raw('sampleVcm'), H:s.cyl ? '' : raw('sampleHcm'), T:s.cyl ? '' : raw('sampleUcm'),
         D:s.cyl ? raw('sampleDcm') : '', L:s.cyl ? raw('sampleHcm') : '',
         theta:angleText(s.theta), phi:angleText(s.phi), mosaic:[raw('mosSamH'),raw('mosSamV')]},
-      absorption:(()=>{ const a=entry?.result?.absorption; return a?.applied
-        ? {applied:'yes',material:fn.absorptionDescription?.()||'',muI:a.muI,muF:a.muF,A:a.A}
-        : {applied:'no',material:'',muI:'',muF:'',A:''}; })(),
       d:[raw('dMono'),raw('dAna')]
     };
     const focus=(check,blades,mosaic)=>({mosaic:raw(mosaic),focus:$(check)?.checked ? 'focusing' : 'flat',blades:raw(blades)});
@@ -165,12 +142,6 @@ export function installResolutionComparison(ctx){
   // Inst. column: the name, the setting (when the instrument has several),
   // the Sense and the approximation, one per line, e.g.
   // VERITAS / 4-circle / +-+ / Cooper-Nathans.
-  const instrumentLines=sense=>{
-    const sel=$('instrument'), t=$('instrumentType');
-    const name=(sel?.selectedOptions?.[0]?.text||sel?.value||'').replace(/\s*@.*$/,'');
-    const type=t && t.options.length>1 ? (t.selectedOptions?.[0]?.text||t.value) : '';
-    return [name,type,sense,$('method')?.value||''].filter(Boolean).join('\n');
-  };
   const currentInstrumentName=()=>{ const sel=$('instrument'); const t=$('instrumentType'); return `${(sel?.selectedOptions?.[0]?.text||sel?.value||'').replace(/\s*@.*$/,'')}${t && t.options.length>1 ? ` (${t.selectedOptions?.[0]?.text||t.value})` : ''}`; };
   const conditionDetail=entry=>{
     const {result:r,calc}=entry, f=v=>Number(v).toFixed(3);
@@ -328,7 +299,7 @@ export function installResolutionComparison(ctx){
   // Show: which column groups of the table (and of Save figure), kept in
   // the browser.  The buttons and colours are always there.
   const SHOW_KEY='plane-tas-resolution-compare-show';
-  const SHOW_IDS={position:'resolutionShowPosition',condition:'resolutionShowCondition',widths:'resolutionShowWidths',fwhm:'resolutionShowFwhm',matrix:'resolutionShowMatrix'};
+  const SHOW_IDS={position:'resolutionShowPosition',condition:'resolutionShowCondition',approx:'resolutionShowApprox',widths:'resolutionShowWidths',fwhm:'resolutionShowFwhm',matrix:'resolutionShowMatrix'};
   const shown=()=>Object.fromEntries(Object.entries(SHOW_IDS).map(([k,id])=>[k,!!$(id)?.checked]));
   { let saved=null; try{ saved=JSON.parse(localStorage.getItem(SHOW_KEY)||'null'); }catch(_e){}
     if(saved && typeof saved==='object') for(const [k,id] of Object.entries(SHOW_IDS)) if(typeof saved[k]==='boolean' && $(id)) $(id).checked=saved[k]; }
@@ -424,7 +395,7 @@ export function installResolutionComparison(ctx){
     // resolution / condition / R matrix as chosen in Show.
     // Diffractometer: no δħω column.
     const noEnergy=!!fn.resolutionIsDiffraction?.();
-    const nPos=show.position ? 1 : 0, nCond=show.condition ? 5 : 0, nRes=show.widths ? (noEnergy ? 3 : 4) : 0, nFwhm=show.fwhm ? 1 : 0, nMat=show.matrix ? 1 : 0, nData=nCond+nRes+nFwhm+nMat;
+    const nPos=show.position ? 1 : 0, nCond=show.condition ? 5 : 0, nApx=show.approx ? 1 : 0, nRes=show.widths ? (noEnergy ? 3 : 4) : 0, nFwhm=show.fwhm ? 1 : 0, nMat=show.matrix ? 1 : 0, nData=nCond+nApx+nRes+nFwhm+nMat;
     // Columns after the button and colour, for Save figure: [group, label, monospace].
     tableColumns=nPos ? [['','position',false]] : [];
     {
@@ -462,7 +433,12 @@ export function installResolutionComparison(ctx){
       // After the widths (what is compared), the condition that gave them.
       if(nCond){
         r1.appendChild(cell('th','condition',{colspan:'5',class:'cmp-group cmp-res-start'}));
-        ['Inst.','monochromator','sample','analyzer','collimator'].forEach((name,i)=>{ r2.appendChild(cell('th',name,i ? {} : {class:'cmp-res-start'})); tableColumns.push(['condition',name,false]); });
+        CONDITION_COLUMNS.map(c=>c[1]).forEach((name,i)=>{ r2.appendChild(cell('th',name,i ? {} : {class:'cmp-res-start'})); tableColumns.push(['condition',name,false]); });
+      }
+      // The approximation: a group of its own (how, not what, was calculated).
+      if(nApx){
+        r1.appendChild(cell('th','approx.',{rowspan:span,class:'cmp-group cmp-res-start'}));
+        tableColumns.push(['approx.','',false]);
       }
       if(nMat){
         r1.appendChild(cell('th','R matrix (Å⁻¹, meV)',{class:'cmp-group cmp-res-start'}));
@@ -529,6 +505,7 @@ export function installResolutionComparison(ctx){
         tr.appendChild(td(k.condition.inst||k.instrumentName,'cmp-cond cmp-col cmp-res-start'));
         for(const key of ['mono','sample','ana','col']) tr.appendChild(td(k.condition[key]??'','cmp-cond cmp-col'));
       }
+      if(nApx) tr.appendChild(td(k.condition.approx??'','cmp-cond cmp-col cmp-res-start'));
       if(nMat) tr.appendChild(td(matrixCell(matrixFor(k.entry.result),!!k.entry.result.diffraction),'cmp-mat cmp-res-start'));
       body.appendChild(tr);
     }
@@ -835,7 +812,7 @@ export function installResolutionComparison(ctx){
       scan ? '# PLANE-TAS resolution scan (all points)' : '# PLANE-TAS resolution comparison (kept results)',
       `# widths: FWHM; unit ${unitName(k0.unit)} (energy meV); coordinates ${COORD_NAMES[k0.coords]}; ${ax[0]} ${dir(dirs.U)}, ${ax[1]} ${dir(dirs.V)}, ${ax[2]} ${dir(dirs.W)}; *_proj = projection (incoherent), *_slice = slice (coherent)`,
       '# R matrix: Q∥, Q⊥in, E, Q⊥out in Å⁻¹ and meV (R11 … R44, row by row); collimations in arcmin, (R) radial 3rd collimator (equivalent divergence), SM(m) supermirror guide; mosaic in arcmin',
-      '# sizes in cm (crystals per piece), distances in m; blank = empty entry;'+(CORRECTION_ENABLED ? ' absorption_* = Resolution › Correction when applied (mu = absorption + incoherent, A = transmission);' : '')+' sample_theta_deg, sample_phi_deg = cuboid normal or cylinder axis (θ from Z = W, φ from X = U towards Y, the in-plane direction perpendicular to U on the side of V)'
+      '# sizes in cm (crystals per piece), distances in m; blank = empty entry; sample_theta_deg, sample_phi_deg = cuboid normal or cylinder axis (θ from Z = W, φ from X = U towards Y, the in-plane direction perpendicular to U on the side of V)'
     ];
     const head=['no','color','instrument','sense','approximation','h','k','l','hw_meV','Ei_meV','Ef_meV'];
     for(const c of ['mono','ana']) head.push(`${c}_crystal`,`${c}_H_mosaic`,`${c}_H_focus`,`${c}_H_blades`,`${c}_V_mosaic`,`${c}_V_focus`,`${c}_V_blades`);
@@ -846,8 +823,7 @@ export function installResolutionComparison(ctx){
     head.push('mono_d_A','ana_d_A','a_A','b_A','c_A','alpha_deg','beta_deg','gamma_deg','U','V',
       'L0_m','L1_m','L2_m','L3_m','L4_m','source_shape','source_W_cm','source_H_cm',
       'mono_W_cm','mono_H_cm','mono_T_cm','ana_W_cm','ana_H_cm','ana_T_cm','det_shape','det_W_cm','det_H_cm',
-      'sample_shape','sample_W_cm','sample_H_cm','sample_T_cm','sample_D_cm','sample_L_cm','sample_theta_deg','sample_phi_deg','sample_mosaic_H','sample_mosaic_V',
-      ...(CORRECTION_ENABLED ? ['absorption_applied','absorption_material','mu_i_per_cm','mu_f_per_cm','transmission_A'] : []));
+      'sample_shape','sample_W_cm','sample_H_cm','sample_T_cm','sample_D_cm','sample_L_cm','sample_theta_deg','sample_phi_deg','sample_mosaic_H','sample_mosaic_V');
     for(const a of [ax[0],ax[1],'E',ax[2]]) head.push(`d${a}_proj`,`d${a}_slice`);
     // Motor scans through a Bragg peak (FWHM, deg).
     head.push('omega_scan_deg','theta2theta_S1_deg','theta2theta_S2_deg','chi_scan_deg');
@@ -869,7 +845,6 @@ export function installResolutionComparison(ctx){
       row.push(...(f.d||['','']),...(f.lattice||new Array(6).fill('')),f.U??'',f.V??'',
         ...(f.L||['','','','']),f.L4??'',...(f.source||['','','']),...(f.monoSize||['','','']),...(f.anaSize||['','','']),...(f.det||['','','']),
         sm.shape??'',sm.W??'',sm.H??'',sm.T??'',sm.D??'',sm.L??'',sm.theta??'',sm.phi??'',...(sm.mosaic||['','']));
-      if(CORRECTION_ENABLED){ const ab=f.absorption||{}; row.push(ab.applied??'',ab.material??'',num(ab.muI),num(ab.muF),num(ab.A)); }
       const dif=!!k.entry.result.diffraction;
       row.push(num(d.U),num(d.Ucoh),num(d.V),num(d.Vcoh),dif?'':num(d.E),dif?'':num(d.Ecoh),num(d.W),num(d.Wcoh));
       const sc=k.entry.result.scans||{};

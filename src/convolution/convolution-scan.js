@@ -4,7 +4,7 @@
 // are wired: shared state, functions by name in fns).
 import {AXIS_TITLE_FONT, FONT} from './convolution-constants.js';
 import {installDoubleClickReset} from '../core/plot-events.js';
-import {LEGEND_COLS, fmt, legendLine, legendFields as legendValues, loadLegendColumns, saveLegendColumns} from './convolution-legend.js';
+import {LEGEND_GROUPS, fmt, legendLine, legendFields as legendValues, loadLegendColumns, saveLegendColumns} from './convolution-legend.js';
 
 export function installConvolutionScan(context){
   const {$, collectResolutionBase, parseNumericValue}=context.deps;
@@ -43,7 +43,7 @@ export function installConvolutionScan(context){
     state.stopReq1D=false;
     try{
       if(!state.interp) throw new Error('Load a dispersion file first.');
-      const base=collectResolutionBase(), sc=scanPoints(), settings=fns.settingsSnapshot('1D');
+      const base=fns.withAbsorption(collectResolutionBase(),'1D'), sc=scanPoints(), settings=fns.settingsSnapshot('1D');
       // Q points outside the table: say so plainly instead of a blank plot.
       const off=sc.pts.filter(p=>!fns.inTable(p.hkl));
       if(off.length===sc.pts.length) throw new Error(`${off.length===1 || sc.axis===3 ? fns.vec(off[0].hkl) : 'The scan'} is outside the table (${fns.tableRangeText()}).`);
@@ -51,11 +51,19 @@ export function installConvolutionScan(context){
       state.busy1D=true; fns.setRunning('convCalculate1D',true); fns.setProgress('convStatus1D',0);
       const cache={}, stats={unreachable:0,outside:0}, I=[];
       // Resolution at every point first (the grid size is taken from all of them).
+      // Progress over both loops, weighted by their times per point (from
+      // the time estimate; the resolutions take long with Absorption on a
+      // tilted cylinder).
+      const parts=state.estimateParts1D, wRes=parts ? parts.res/Math.max(1e-9,parts.res+parts.per) : 0.1;
       const RES=[];
       let t1=performance.now();
       for(const p of sc.pts){
         RES.push(fns.resolutionAt(base,p.hkl,p.E,cache));
-        if(performance.now()-t1>150){ t1=performance.now(); await fns.yieldUI(); if(id!==state.run1D) return; }
+        if(performance.now()-t1>150){
+          t1=performance.now(); fns.setProgress('convStatus1D',wRes*RES.length/sc.pts.length); await fns.yieldUI(); if(id!==state.run1D) return;
+          // Stop before any intensity: nothing to keep.
+          if(state.stopReq1D){ state.busy1D=false; fns.setRunning('convCalculate1D',false); clearCurrentScan(); fns.statusEnd('convStatus1D','Stopped',true); return; }
+        }
       }
       const integ=fns.integrationFor('1D',sc.pts.map((p,i)=>({...p,res:RES[i]})));
       // Radial 3rd collimator: its equivalent divergence (from the analyzer
@@ -66,7 +74,7 @@ export function installConvolutionScan(context){
       for(let i=0;i<sc.pts.length;i++){
         I.push(fns.intensityAt(base,sc.pts[i].hkl,sc.pts[i].E,integ,cache,stats,RES[i]));
         if(performance.now()-t0>150){
-          t0=performance.now(); fns.setProgress('convStatus1D',i/sc.pts.length);
+          t0=performance.now(); fns.setProgress('convStatus1D',wRes+(1-wRes)*i/sc.pts.length);
           await fns.yieldUI(); if(id!==state.run1D) return;
           if(state.stopReq1D){ stopped=true; break; }
         }
@@ -123,12 +131,14 @@ export function installConvolutionScan(context){
   // Legend (convolution-legend.js): the columns shown are chosen in the Show
   // row above the plot and kept in the browser.
   const legendShown=loadLegendColumns();
-  const shownCols=()=>LEGEND_COLS.filter(c=>legendShown.has(c.id));
+  const shownCols=()=>LEGEND_GROUPS.filter(g=>legendShown.has(g.id)).flatMap(g=>g.cols);
   const optionOf=(id,v)=>[...($(id)?.options||[])].find(o=>o.value===String(v));
   const LEGEND_LOOKUP={
     instrumentName:v=>optionOf('instrument',v)?.textContent?.trim(),
     // The type labels come from the instrument file: only for the selected one.
     instrumentTypeName:(v,t)=>$('instrument')?.value===v ? optionOf('instrumentType',t)?.textContent : '',
+    // Number of settings of the instrument (known for the selected one).
+    instrumentTypes:v=>$('instrument')?.value===v ? ($('instrumentType')?.options.length||0) : undefined,
     optionText:(id,v)=>optionOf(id,v)?.textContent};
   const legendFields=k=>legendValues(k,LEGEND_LOOKUP);
   const legendText=k=>legendLine(legendFields(k),shownCols());
@@ -194,24 +204,46 @@ export function installConvolutionScan(context){
     const cols=shownCols().filter(c=>rows.some(r=>r[c.id]));
     const ctx=document.createElement('canvas').getContext('2d');
     const family='"Open Sans", verdana, arial, sans-serif';
-    const tw=(t,bold)=>{ ctx.font=`${bold ? 'bold ' : ''}${fs}px ${family}`; return ctx.measureText(t).width; };
+    const tw=(t,bold)=>{ ctx.font=`${bold ? 'bold ' : ''}${fs}px ${family}`; return Math.max(0,...String(t).split('\n').map(l=>ctx.measureText(l).width)); };
     const gap=Math.round(fs*1.1), swatch=34+10;
     const colW=cols.map(c=>Math.ceil(Math.max(tw(c.head,true),...rows.map(r=>tw(r[c.id]||'',false)))));
     const textW=swatch+colW.reduce((a,b)=>a+b,0)+gap*Math.max(0,cols.length-1)+12;
     const w=Math.round(Math.max(640,el?.clientWidth||800,textW+12+layout.margin.r)), h=Math.max(420,Math.round(el?.clientHeight||480));
-    const nLines=curves.length+1, extra=nLines*line+16, b=layout.margin.b+extra, H=h+extra;
+    // Rows of several lines (as in Simulation): each as tall as its longest cell.
+    const nOf=r=>Math.max(1,...cols.map(c=>String(r[c.id]||'').split('\n').length));
+    const rowLines=rows.map(nOf), top=[0]; rowLines.forEach(n=>top.push(top[top.length-1]+n));
+    // Head: two lines as on the screen (as in Simulation): the group over its
+    // columns, then the column names; a group of one column has its name on
+    // the second line.
+    const groupOf=c=>LEGEND_GROUPS.find(g=>g.cols.includes(c));
+    const multi=g=>g.cols.length>1;
+    const headLines=cols.some(c=>multi(groupOf(c))) ? 2 : 1;
+    const nLines=headLines+top[top.length-1], extra=nLines*line+26+4*curves.length, b=layout.margin.b+extra, H=h+extra;
     const plotW=w-layout.margin.l-layout.margin.r, plotH=H-layout.margin.t-b;
     const keep=k=>el?.layout?.[k]?.range ? {range:[...el.layout[k].range],autorange:false} : {};
     const shapes=[], annotations=[];
     const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
     const left=-(layout.margin.l-12);   // px from the plot's left edge
-    const yAt=i=>-(layout.margin.b+8+(i+0.5)*line)/plotH;
+    // (Below the x-axis title, with a gap.)
+    const T0=layout.margin.b+18;
+    const yAt=i=>-(T0+(i+0.5)*line)/plotH;
+    // Top of curve row i (from 1) in lines, with a small gap between curves.
+    const yRow=i=>-(T0+(headLines+top[i-1])*line+4*(i-1))/plotH;
     const colX=[]; { let x=left+swatch; for(const wj of colW){ colX.push(x); x+=wj+gap; } }
-    cols.forEach((c,ci)=>annotations.push({xref:'paper',yref:'paper',x:colX[ci]/plotW,y:yAt(0),xanchor:'left',yanchor:'middle',showarrow:false,text:`<b>${esc(c.head)}</b>`,font:FONT,align:'left'}));
+    const head=(text,x,anchor,row)=>annotations.push({xref:'paper',yref:'paper',x:x/plotW,y:yAt(row),xanchor:anchor,yanchor:'middle',showarrow:false,text:`<b>${esc(text)}</b>`,font:FONT,align:anchor});
+    cols.forEach((c,ci)=>head(c.head,colX[ci],'left',headLines-1));
+    for(const g of LEGEND_GROUPS.filter(multi)){
+      const idx=cols.map((c,ci)=>groupOf(c)===g ? ci : -1).filter(ci=>ci>=0); if(!idx.length) continue;
+      const x0=colX[idx[0]], x1=colX[idx[idx.length-1]]+colW[idx[idx.length-1]];
+      head(g.head,(x0+x1)/2,'center',0);
+      // A rule under the group name, over its columns.
+      const yr=-(T0+0.95*line)/plotH;
+      shapes.push({type:'line',xref:'paper',yref:'paper',x0:x0/plotW,x1:x1/plotW,y0:yr,y1:yr,line:{color:'#999',width:1}});
+    }
     curves.forEach((c,i)=>{
-      const y=yAt(i+1), x0=left/plotW, x1=(left+34)/plotW;
-      shapes.push({type:'line',xref:'paper',yref:'paper',x0,x1,y0:y,y1:y,line:{color:c.color,width:c.current ? 2.6 : 2.2}});
-      cols.forEach((col,ci)=>{ const t=rows[i][col.id]; if(t) annotations.push({xref:'paper',yref:'paper',x:colX[ci]/plotW,y,xanchor:'left',yanchor:'middle',showarrow:false,text:esc(t),font:FONT,align:'left'}); });
+      const y=yRow(i+1), ym=y-0.5*line/plotH, x0=left/plotW, x1=(left+34)/plotW;
+      shapes.push({type:'line',xref:'paper',yref:'paper',x0,x1,y0:ym,y1:ym,line:{color:c.color,width:c.current ? 2.6 : 2.2}});
+      cols.forEach((col,ci)=>{ const t=rows[i][col.id]; if(t) annotations.push({xref:'paper',yref:'paper',x:colX[ci]/plotW,y,xanchor:'left',yanchor:'top',showarrow:false,text:esc(t).split('\n').join('<br>'),font:FONT,align:'left'}); });
     });
     const fig={...layout,width:w,height:H,margin:{...layout.margin,b},showlegend:false,shapes,annotations,
       xaxis:{...layout.xaxis,...keep('xaxis'),automargin:false},yaxis:{...layout.yaxis,...keep('yaxis'),automargin:false}};
@@ -246,15 +278,31 @@ export function installConvolutionScan(context){
   }
   // Head of the legend columns, and their chooser (in the Show row above the plot).
   function legendHead(){
-    const tr=$('convCurveList')?.closest('table')?.querySelector('thead tr');
+    // Two rows as in Simulation: the groups (a group of one column spans
+    // both rows), then the names of the columns of the larger groups.
+    const thead=$('convCurveList')?.closest('table')?.tHead, tr=thead?.rows[0];
     if(tr){
       tr.querySelectorAll('th.convolution-legend-head').forEach(th=>th.remove());
-      for(const c of shownCols()){ const th=document.createElement('th'); th.className='convolution-legend-head'; th.textContent=c.head; tr.appendChild(th); }
+      thead.querySelector('tr.convolution-legend-sub')?.remove();
+      const groups=LEGEND_GROUPS.filter(g=>legendShown.has(g.id));
+      const two=groups.some(g=>g.cols.length>1), sub=document.createElement('tr');
+      sub.className='convolution-legend-sub';
+      // Clear all and the colour column span both rows.
+      [...tr.cells].slice(0,2).forEach(th=>{ th.rowSpan=two ? 2 : 1; });
+      for(const g of groups){
+        const th=document.createElement('th'); th.className='convolution-legend-head'; th.textContent=g.head;
+        if(g.cols.length>1){
+          th.colSpan=g.cols.length; th.classList.add('convolution-legend-group');
+          for(const c of g.cols){ const s=document.createElement('th'); s.className='convolution-legend-head'; s.textContent=c.head; sub.appendChild(s); }
+        }else if(two) th.rowSpan=2;
+        tr.appendChild(th);
+      }
+      if(two) thead.appendChild(sub);
     }
     const box=$('convLegendColumns');
     if(box && !box.childElementCount){
       const t=document.createElement('span'); t.className='convolution-show-title'; t.textContent='Legend:'; box.appendChild(t);
-      for(const c of LEGEND_COLS){
+      for(const c of LEGEND_GROUPS){
         const lab=document.createElement('label'); lab.className='checkbox-label';
         const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=legendShown.has(c.id);
         cb.addEventListener('change',()=>{

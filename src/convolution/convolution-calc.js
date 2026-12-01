@@ -6,6 +6,7 @@ import {autoGridSize, convolvePoint, convolvePointGrid, gaussianGrid, nearDisper
 import {inverse} from '../core/matrix.js';
 import {inferOutOfPlaneHKL} from '../resolution/resolution-core.js';
 import {fmt} from './convolution-legend.js';
+import {correctionAbsorption} from '../resolution/ui/correction.js';
 import {LATTICE_MAX_NODES, LATTICE_TOL, change, covariance, createEngine, initialLattice, newNodes, refineLattice, roughCells} from './convolution-lattice.js';
 
 export function installConvolutionCalc(context){
@@ -214,17 +215,31 @@ export function installConvolutionCalc(context){
     // matrix), then the points.
     const b=state.bench, tRes=b?.tRes||2, tPt=b ? (gridMode ? 0.25*999*b.tNode : 300*b.tSample) : 0.2;
     let lat=initialLattice(A,Bv,E), old=null;
-    const estNodes=2*lat.a.length*lat.b.length*lat.e.length;
-    const shareA=estNodes*tRes/(estNodes*tRes+nPts*tPt);
-    let lastShow=0;
-    const show=f=>{ const t=performance.now(); if(t-lastShow>150){ lastShow=t; fns.setProgress('convMessage2D',f); } };
+    // Nodes expected: the estimate of the lattice (refined), else twice the
+    // starting one; raised when a round of refinement brings more, so that
+    // the bar keeps moving (it never goes back).
+    let estNodes=Math.max(2*lat.a.length*lat.b.length*lat.e.length,state.latticeEstimate?.nodes||0);
+    // Share of the bar for the nodes: from the last time estimate (the
+    // points timed on a subset of the map, far ones skipped as in the run),
+    // else from the unit times.  (The unit times alone overrate the points,
+    // and the bar then jumped from the end of the nodes to Completed.)
+    const parts=state.estimateParts2D;
+    const shareA=parts && parts.lattice>0 && parts.points>=0 ? parts.lattice/(parts.lattice+parts.points) : estNodes*tRes/(estNodes*tRes+nPts*tPt);
+    let lastShow=0, shown=0;
+    const show=f=>{ const t=performance.now(); f=Math.max(shown,f); if(t-lastShow>150){ lastShow=t; shown=f; fns.setProgress('convMessage2D',f); } };
 
     // Phase 1
     const key=(a,b,e)=>`${a},${b},${e}`, store=new Map(), cov=new Map();
     const covOf=L=>newNodes(L,null).map(p=>cov.get(key(p.a,p.b,p.e)));
     let n=[1,1,1], sized=0, doneNodes=0;
+    // Each round of refinement gets its part of the nodes' share: its nodes
+    // over those still expected (at most 90 % of what is left, as another
+    // round may follow), so that the bar moves through every round.
+    let done1=0;
     for(let round=0;round<10;round++){
       const fresh=newNodes(lat,old).filter(p=>!store.has(key(p.a,p.b,p.e)));
+      const roundShare=fresh.length ? (1-done1)*Math.min(0.9,fresh.length/Math.max(fresh.length,estNodes-doneNodes)) : 0;
+      let doneRound=0;
       const chunk=Math.max(1,Math.min(64,Math.ceil(fresh.length/(4*R.size))));
       const jobs=[];
       for(let k=0;k<fresh.length;k+=chunk){
@@ -238,10 +253,11 @@ export function installConvolutionCalc(context){
           cov.set(k,covariance(o.r));
           if(o.n){ for(let d=0;d<3;d++) n[d]=Math.max(n[d],o.n[d]); sized++; }
         });
-        doneNodes+=job.part.length;
-        show(shareA*Math.min(1,doneNodes/estNodes));
+        doneNodes+=job.part.length; doneRound+=job.part.length;
+        show(shareA*(done1+roundShare*doneRound/fresh.length));
       });
       if(id!==state.run2D) return null;
+      done1+=roundShare;
       const next=refineLattice(lat,covOf(lat),bins,LATTICE_MAX_NODES);
       if(!next) break;
       old=lat; lat=next;
@@ -265,14 +281,16 @@ export function installConvolutionCalc(context){
         jobs.push({ib,part,msg:{type:'row',items:part.map(it=>({hkl:it.hkl,a:A[it.ia],b:Bv[ib]}))}});
       }
     });
-    let donePts=0;
+    let donePts=0, p2=null;
     await R.run(jobs,(m,job)=>{
       job.part.forEach((it,k)=>{
         const o=(job.ib*nA+it.ia)*nE;
         for(let ie=0;ie<nE;ie++) I[o+ie]=m.I[k*nE+ie];
       });
       donePts+=job.part.length*nE;
-      show(shareA+(1-shareA)*donePts/nPts);
+      // From where the nodes ended (the bar never goes back).
+      if(p2===null) p2=shown;
+      show(p2+(1-p2)*donePts/nPts);
     });
     if(id!==state.run2D) return null;
     return I;
@@ -289,9 +307,22 @@ export function installConvolutionCalc(context){
     for(let i=0;i<k;i++){ const t0=performance.now(); fn(); t.push(performance.now()-t0); }
     return t.sort((a,b)=>a-b)[Math.floor(k/2)];
   };
-  function measureBench(){
-    const base=collectResolutionBase();
-    const key=`${state.fileName}|${state.data?.nBranch}|${base.approximation?.method}`;
+  // Absorption (2D slice / 1D cut: its Absorption setting): the material of
+  // Resolution › Correction in geom.absorption, applied.
+  function withAbsorption(base,dim){
+    if($(`convAbsorption${dim}`)?.value!=='on') return base;
+    const r=correctionAbsorption();
+    if(!r?.table) throw new Error(`Absorption: ${r?.error||'enter the material in Resolution › Correction.'}`);
+    return {...base,geom:{...base.geom,absorption:{lambda:r.table.lambda,mu:r.table.mu,apply:true}}};
+  }
+  // The base without absorption: for what needs only the resolution matrix
+  // or a rough timing (estimates, ellipses).  The transmission of a tilted
+  // cylinder takes tens of ms per point, too slow for the page.
+  const withoutAbsorption=base=>base?.geom?.absorption ? {...base,geom:{...base.geom,absorption:undefined}} : base;
+  function measureBench(dim){
+    let base=collectResolutionBase();
+    try{ base=withAbsorption(base,dim); }catch(_e){}
+    const key=`${state.fileName}|${state.data?.nBranch}|${base.approximation?.method}|${base.geom.absorption ? JSON.stringify([base.geom.absorption.mu[60],base.geom.sample_shape,base.geom.sample_axis_angles,base.geom.sample_normal_angles]) : ''}`;
     if(state.bench && state.bench.key===key) return state.bench;
     // A reachable table point: the centre first, then others (a table
     // centred on Q = 0 cannot be reached there).
@@ -360,8 +391,9 @@ export function installConvolutionCalc(context){
   // Grid: the size is estimated from a few resolution points (3 × 3 × 3 in
   // the 2D range, 5 along the scan); the real run takes all of them.
   function estimate2D(){
-    const b=measureBench(); if(!b) return {t:NaN};
-    const g=fns.prepare2D();
+    const b=measureBench('2D'); if(!b) return {t:NaN};
+    // Sampled without absorption (its cost is in b.tRes, per lattice node).
+    const g0=fns.prepare2D(), g={...g0,base:withoutAbsorption(g0.base)};
     let n=null, integ;
     if(integrationMode('2D')==='mc') integ={mode:'mc',samples:standardNormalSamples(mcSamples('2D'))};
     else{
@@ -393,6 +425,8 @@ export function installConvolutionCalc(context){
     const k=workersAvailable() ? workerCount() : 1, speedup=1+0.75*(k-1);
     // Resolution matrices of the lattice (phase 1 of run2DOn).
     const tLattice=latticeNodes(g)*(b.tRes+(integrationMode('2D')==='grid' ? b.tAuto||0 : 0));
+    // The two phases, for the progress bar of the run (run2DOn).
+    state.estimateParts2D={lattice:tLattice,points:g.nInside*g.E.length*per};
     // Each thread reads the table (once; on the page: every run), and the
     // threads start (once).
     const workers=workersAvailable() && !!state.workers;
@@ -447,7 +481,7 @@ export function installConvolutionCalc(context){
     return nodes;
   }
   function estimate1D(){
-    const b=measureBench(); if(!b) return {t:NaN};
+    const b=measureBench('1D'); if(!b) return {t:NaN};
     const sc=fns.scanPoints();
     let per, n=null;
     const base=collectResolutionBase(), m=sc.pts.length-1;
@@ -462,8 +496,9 @@ export function installConvolutionCalc(context){
       const {frac,tCheck}=near();
       per=tCheck+frac*n[0]*n[1]*n[2]*b.tNode;
     }
+    state.estimateParts1D={res:b.tRes,per};
     return {t:sc.pts.length*(per+b.tRes)/1000,n};
   }
   const scheduleEstimates=()=>{ clearTimeout(state.estimateTimer); state.estimateTimer=setTimeout(updateEstimates,250); };
-  Object.assign(fns,{resolutionAt, intensityAt, prefactor, inTable, tableRangeText, GRID_CHOICES, MC_CHOICES, GRID_DEFAULT, MC_DEFAULT, choice, mcSamples, gridMax, samplesFrom, fixChoices, integrationMode, showIntegration, gridSizeFor, DEFAULT_GRID, sizeGrid, integrationFor, grid, planeBasis, workerCount, workersAvailable, getWorkers, killWorkers, runJobs, workerRunner, pageRunner, run2DOn, medianTime, measureBench, timeText, updateEstimates, nearFraction, estimate2D, estimate1D, scheduleEstimates, latticeNodes});
+  Object.assign(fns,{withAbsorption, withoutAbsorption, resolutionAt, intensityAt, prefactor, inTable, tableRangeText, GRID_CHOICES, MC_CHOICES, GRID_DEFAULT, MC_DEFAULT, choice, mcSamples, gridMax, samplesFrom, fixChoices, integrationMode, showIntegration, gridSizeFor, DEFAULT_GRID, sizeGrid, integrationFor, grid, planeBasis, workerCount, workersAvailable, getWorkers, killWorkers, runJobs, workerRunner, pageRunner, run2DOn, medianTime, measureBench, timeText, updateEstimates, nearFraction, estimate2D, estimate1D, scheduleEstimates, latticeNodes});
 }

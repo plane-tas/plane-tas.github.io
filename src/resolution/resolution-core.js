@@ -4,7 +4,7 @@ import {
   det3, dot, norm, cross, normalize, eigSym2, logAbsDet
 } from '../core/matrix.js';
 import {OUT_OF_PLANE_TOLERANCE_DEG, RL_calc, UB_calc} from '../core/tas-core.js';
-import {eckoldSobolev, sampleTransmission} from './resolution-es.js';
+import {eckoldSobolev, sampleTransmission, rotateSampleZ} from './resolution-es.js';
 
 const PI=Math.PI;
 const D2R=PI/180;
@@ -419,8 +419,12 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
   if(abs && Array.isArray(abs.lambda) && abs.lambda.length>1 && Array.isArray(abs.mu) && !fourCircle){
     const muI=attenuationAt(abs,2*PI/ki), muF=attenuationAt(abs,2*PI/kf);
     if(Number.isFinite(muI) && Number.isFinite(muF)){
-      const A=sampleTransmission(sampleInKi(),2*thetaS*D2R,muI*100,muF*100);
-      absorption={muI,muF,A,applied:!!abs.apply};
+      // A is calculated when it is first read (the intensity of
+      // Cooper-Nathans and Popovici): a tilted cylinder takes tens of ms,
+      // which the resolution matrix (ellipses, Eckold-Sobolev) never needs.
+      let A;
+      absorption={muI,muF,applied:!!abs.apply,
+        get A(){ if(A===undefined) A=sampleTransmission(sampleInKi(),2*thetaS*D2R,muI*100,muF*100); return A; }};
     }
   }
   if(method==='Popovici'){
@@ -582,6 +586,33 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
 }
 // Attenuation coefficient (1/cm) at the wavelength lambda (Å), linear in the
 // table {lambda (increasing), mu}; outside it, the end values.
+// Absorption maps (Resolution › Correction): the sample in its own frame
+// (sampleShapeGeometry: the U–V plane is x–y), UB and the sample scattering
+// sign of the Sense.
+export function absorptionGeometry(lc,rl,config,geom){
+  const ub=UB_calc(lc,rl);
+  if(det3(ub.U)<=0) throw new Error('Orientation matrix U is not right handed.');
+  const sense=String(config.sign_config);
+  if(!/^[+-]{3}$/.test(sense)) throw new Error(`Unsupported TAS sign configuration: ${sense}`);
+  return {UB:ub.UB,sample:sampleShapeGeometry(geom,ub.UB,lc),sign:sense[1]==='-' ? -1 : 1};
+}
+// Directions at a point (h, k, l) in the U–V plane with Ei, Ef (meV): psi,
+// the direction of ki from x in the sample frame, and tt, the scattering
+// angle 2θ (deg, unsigned); null when the triangle does not close or Q is
+// out of the plane.
+export function transmissionAngles(UB,hkl,Ei,Ef,sign){
+  const q=qFromUB(UB,hkl), qn=norm(q);
+  if(!(qn>1e-12) || !(Ei>0) || !(Ef>0) || Math.abs(q[2])>1e-6*Math.max(qn,1)) return null;
+  const ki=Math.sqrt(Ei/E2K2), kf=Math.sqrt(Ef/E2K2), c=(ki*ki+kf*kf-qn*qn)/(2*ki*kf);
+  if(c<-1-1e-10 || c>1+1e-10) return null;
+  const tt=acosd(Math.max(-1,Math.min(1,c))), tS=sign*tt/2;
+  const phi=Math.atan2(-kf*sind(2*tS),ki-kf*cosd(2*tS))*R2D;
+  return {psi:Math.atan2(q[1],q[0])*R2D-phi,tt};
+}
+// Transmission A at such a point (mu in 1/cm), as in calcResolution.
+export function pointTransmission(sample,psi,tt,sign,muI,muF){
+  return sampleTransmission(rotateSampleZ(sample,-psi*D2R),sign*tt*D2R,muI*100,muF*100);
+}
 export function attenuationAt(table,lambda){
   const L=table.lambda, M=table.mu, n=L.length;
   if(!(lambda>0)) return NaN;

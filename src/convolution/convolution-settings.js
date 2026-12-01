@@ -53,7 +53,7 @@ export function installConvolutionSettings(context){
   // One table format: [index] h k l E1 … En I1 … In (blocks); the index
   // column is found from the column count.
   const formatValue=()=>'block';
-  const INPUT_IDS=[...RANGE_IDS,...SCAN_INPUT_IDS,'convSamples2D','convSamples1D','convGrid2D','convGrid1D','convIntegration2D','convIntegration1D','convCsvName2D','convCsvName1D'];
+  const INPUT_IDS=[...RANGE_IDS,...SCAN_INPUT_IDS,'convSamples2D','convSamples1D','convGrid2D','convGrid1D','convIntegration2D','convIntegration1D','convAbsorption2D','convAbsorption1D','convCsvName2D','convCsvName1D'];
   // Calculation settings written into Save CSV and put back by Load CSV:
   // instrument (sidebar and Resolution instrument details), lattice,
   // scattering plane, and the entries of the 2D slice or 1D cut box.
@@ -63,10 +63,10 @@ export function installConvolutionSettings(context){
     'gm1','div1m','div1h','div1v','div2h','div2v','div3h','div3v','coll3Type','div4h','div4v',
     'dMono','mosMonoH','mosMonoV','monoHF','monoVF','monoHB','monoVB','monoWcm','monoHcm','monoTcm',
     'dAna','mosAnaH','mosAnaV','anaHF','anaVF','anaHB','anaVB','anaWcm','anaHcm','anaTcm',
-    'mosSamH','mosSamV','sampleShape','sampleUcm','sampleVcm','sampleDcm','sampleHcm','sampleThetaN','samplePhiN','sampleThetaA','samplePhiA','corrApply','corrSource','corrFormula','corrDensity',
+    'mosSamH','mosSamV','sampleShape','sampleUcm','sampleVcm','sampleDcm','sampleHcm','sampleThetaN','samplePhiN','sampleThetaA','samplePhiA','corrSource','corrFormula','corrDensity',
     'L0','L1','L2','L3','srcWcm','srcHcm','sourceShape','detWcm','detHcm','detectorShape',
     'sampleSpaceGroupNumber','a','b','c','alpha','beta','gamma','Uh','Uk','Ul','Vh','Vk','Vl','unit'];
-  const BOX_SETTING_IDS={'2D':[...RANGE_IDS,'convIntegration2D','convSamples2D','convGrid2D'],'1D':[...SCAN_INPUT_IDS,'convIntegration1D','convSamples1D','convGrid1D']};
+  const BOX_SETTING_IDS={'2D':[...RANGE_IDS,'convIntegration2D','convSamples2D','convGrid2D','convAbsorption2D'],'1D':[...SCAN_INPUT_IDS,'convIntegration1D','convSamples1D','convGrid1D','convAbsorption1D']};
   const controlValue=el=>el.type==='checkbox' ? !!el.checked : el.value;
   function settingsSnapshot(dim){
     const pick=ids=>Object.fromEntries(ids.filter(id=>$(id)).map(id=>[id,controlValue($(id))]));

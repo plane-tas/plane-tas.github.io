@@ -8,7 +8,7 @@ export function installAtomAppearance(ctx){
   }, state:cifState, fn}=ctx;
   Object.assign(fn,{
     atomDisplayColor, atomDisplaySize, atomIsVisible, atomSiteKey, complementaryAtomOutlineColor,
-    currentStructureForViewer, elementRadius, magneticCellMultiplicity, mcifParentStructure, parentAppearanceOrbits
+    currentStructureForViewer, elementRadius, magneticCellMultiplicity, mcifParentStructure, parentAppearanceOrbits, sitesOf
   });
 // Site-level presentation overrides are separate from crystallographic data.
 // Using sourceSiteIndex keeps symmetry-generated mates together with their site.
@@ -39,9 +39,18 @@ function applyParentSymmetryOperation(operation,xyz){
   });
 }
 function parentAppearanceOrbits(structure){
+  const m=fileAppearanceOrbits(structure);
+  // Elements changed in Positions (withEditorElements): the parent sites too.
+  const at=structure?.editorElementAt;
+  if(!m || !at) return m;
+  const rename=s=>{ const el=at([s.x,s.y,s.z]); if(!el || el===s.element) return s;
+    return {...s,element:el,label:typeof s.label==='string' && s.label.startsWith(s.element) ? el+s.label.slice(s.element.length) : s.label}; };
+  return {...m,sites:m.sites.map(rename),manualSites:m.manualSites.map(rename)};
+}
+function fileAppearanceOrbits(structure){
   const selected=getSelectedCifStructure();
   if(!structure?.magnetic || !selected ||
-      structure.asymmetricSites!==selected.asymmetricSites)return null;
+      sitesOf(structure)!==selected.asymmetricSites)return null;
   if(appearanceOrbitCache.has(selected))return appearanceOrbitCache.get(selected);
   const text=getSelectedCifText();
   const parent=fn.crystallographicStructureFromMcif(selected,text);
@@ -175,7 +184,7 @@ function mcifUsesParentStructure(structure){
 function mcifParentStructure(structure){
   const selected=getSelectedCifStructure();
   // The viewer may carry a copy of the selected mCIF (edited cell metric).
-  if(!selected?.magnetic || (structure!==selected && structure?.asymmetricSites!==selected.asymmetricSites)) return null;
+  if(!selected?.magnetic || (structure!==selected && sitesOf(structure)!==selected.asymmetricSites)) return null;
   let parsed=null;
   try{ parsed=fn.buildGeneratedCif()?.parsed||null; }catch(_e){ parsed=null; }
   if(!parsed?.atoms?.length || parsed.magnetic) return null;
@@ -187,8 +196,62 @@ function currentStructureForViewer(){
     const parent=mcifParentStructure(source.structure);
     if(parent) return {...source,structure:parent,mcifSource:source.structure};
   }
+  if(source?.structure?.magnetic && (source.kind==='selected' || source.kind==='loaded'))
+    return {...source,structure:withEditorElements(source.structure)};
   return source;
 }
+// A magnetic file (mCIF) stays the source of the Structure, Atoms and Spins
+// (its moments and magnetic symmetry), but an element changed in Positions is
+// shown: every atom of the file gets the element of the Generator atom at the
+// same position (in the parent cell; the magnetic cell is a multiple of it).
+// The copy keeps a reference to the file's site list (sitesOf), so code that
+// asks whether it shows the selected file still recognises it.
+const elementCopies=new WeakMap();
+function withEditorElements(structure){
+  let draft=null;
+  try{ draft=fn.buildGeneratedCif()?.parsed||null; }catch(_e){ draft=null; }
+  if(!draft?.atoms?.length || !Array.isArray(structure.atoms)) return structure;
+  const key=draft.atoms.map(a=>`${a.element}@${a.x},${a.y},${a.z}`).join('|');
+  const cached=elementCopies.get(structure);
+  if(cached?.key===key) return cached.value;
+  const R=(!structure.incommensurateSingleQ && magneticCellMultiplicity()) || [1,1,1];
+  const wrap=v=>v-Math.floor(v), dist=(a,b)=>Math.abs(wrap(a-b+0.5)-0.5);
+  // Element of the Generator atom at a position of the parent cell.
+  const editorElementAt=p=>draft.atoms.find(d=>[d.x,d.y,d.z].every((v,i)=>dist(Number(v),wrap(Number(p[i])))<1e-3))?.element||null;
+  const elementAt=atom=>editorElementAt([atom.x,atom.y,atom.z].map((v,i)=>Number(v)*R[i]));
+  const renamed=new Map();   // source site index → new element
+  const atoms=structure.atoms.map(atom=>{
+    const el=elementAt(atom);
+    if(!el || el===atom.element) return atom;
+    if(Number.isInteger(atom.sourceSiteIndex)) renamed.set(atom.sourceSiteIndex,el);
+    const relabel=l=>typeof l==='string' && l.startsWith(atom.element) ? el+l.slice(atom.element.length) : l;
+    return {...atom,element:el,sourceLabel:relabel(atom.sourceLabel)};
+  });
+  let value=structure;
+  if(atoms.some((a,i)=>a!==structure.atoms[i])){
+    const sites=(structure.asymmetricSites||[]).map((s,i)=>{
+      const el=renamed.get(i);
+      if(!el || el===s.element) return s;
+      return {...s,element:el,label:typeof s.label==='string' && s.label.startsWith(s.element) ? el+s.label.slice(s.element.length) : s.label};
+    });
+    Object.defineProperty(sites,'origin',{value:sitesOf(structure),enumerable:false});
+    value={...structure,atoms,asymmetricSites:sites};
+    Object.defineProperty(value,'editorElementAt',{value:editorElementAt,enumerable:false});
+    // Spins of a renamed site keep their setting (the key has the label).
+    sites.forEach((s,i)=>{
+      const old=structure.asymmetricSites[i];
+      if(s===old) return;
+      const from=`${i}:${old.label||old.element}`, to=`${i}:${s.label||s.element}`;
+      const m=cifState.structureMomentSettings;
+      if(m?.has(from) && !m.has(to)) m.set(to,{...m.get(from)});
+    });
+  }
+  elementCopies.set(structure,{key,value});
+  return value;
+}
+// The site list of the file a structure shows (a copy with changed elements
+// refers to it).
+function sitesOf(structure){ return structure?.asymmetricSites?.origin || structure?.asymmetricSites; }
 function viewerSource(){
   // Symmetry/Manual only changes the Atomic Positions editor representation.
   // Preview sources and crystallographic-cell framing must not change on a

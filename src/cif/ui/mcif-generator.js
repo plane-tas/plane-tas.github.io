@@ -116,12 +116,21 @@ function individualSettingsFromMagneticModel(structure,model){
   for(let ix=0;ix<N[0];ix++)for(let iy=0;iy<N[1];iy++)for(let iz=0;iz<N[2];iz++){
     structure.atoms.forEach((atom,i)=>{
       const f=[atom.x+ix,atom.y+iy,atom.z+iz].map((v,j)=>v/Ri[j]);
-      let best=-1,bestDist=0.5; // Å: tolerates small edits of atomic positions
-      model.atoms.forEach((m,j)=>{
-        if(m.atom.element!==atom.element) return;
-        const d=Math.hypot(...cart([m.atom.x-f[0],m.atom.y-f[1],m.atom.z-f[2]].map(wrapd)));
-        if(d<bestDist){bestDist=d;best=j;}
-      });
+      // The nearest mCIF atom within 0.5 Å (tolerates small edits of atomic
+      // positions): of the same element if there is one, else of any element
+      // (an element changed in the Structure editor keeps the moment of its
+      // site).
+      const nearest=sameElement=>{
+        let best=-1,bestDist=0.5;
+        model.atoms.forEach((m,j)=>{
+          if(sameElement && m.atom.element!==atom.element) return;
+          const d=Math.hypot(...cart([m.atom.x-f[0],m.atom.y-f[1],m.atom.z-f[2]].map(wrapd)));
+          if(d<bestDist){bestDist=d;best=j;}
+        });
+        return best;
+      };
+      let best=nearest(true);
+      if(best<0) best=nearest(false);
       const setting=best>=0?model.atoms[best].setting:null;
       if(best>=0) used.add(best);
       out[`${ix},${iy},${iz}:${atomSiteKey(atom)}`]=setting?{...setting}:{enabled:false,mx:0,my:0,mz:0};

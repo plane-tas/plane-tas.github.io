@@ -154,7 +154,7 @@ function currentMagneticModel(){
   const viewer=fn.currentStructureForViewer()?.structure||null;
   if(selected?.magnetic && !viewer?.fromMcifParent){
     // The viewer may carry an edited magnetic-cell metric for the same atoms.
-    const structure=(viewer?.magnetic && viewer.asymmetricSites===selected.asymmetricSites) ? viewer : selected;
+    const structure=(viewer?.magnetic && fn.sitesOf(viewer)===selected.asymmetricSites) ? viewer : selected;
     return mcifModel(structure,selected);
   }
   if(!viewer?.atoms?.length) return null;

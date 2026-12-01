@@ -155,8 +155,6 @@ function collectResolutionBase(){
     // (theta from Z = W, phi from X = U towards Y).
     sample_u:cm('sampleUcm'),sample_v:cm('sampleVcm'),sample_diameter:cm('sampleDcm'),sample_height:cm('sampleHcm'),
     sample_normal_angles:sampleAngles('N'),sample_axis_angles:sampleAngles('A'),
-    // Absorption (Correction tab), when applied.
-    absorption:fn.absorptionForCalculation?.()||null,
     ana_width:cm('anaWcm'),ana_height:cm('anaHcm'),ana_thickness:cm('anaTcm'),
     det_width:cm('detWcm'),det_height:cm('detHcm'),det_shape:$('detectorShape')?.value==='rectangle'?'rectangle':'cylinder'};
   if(currentInstrument()?.instrument_type==='diffractometer'){
