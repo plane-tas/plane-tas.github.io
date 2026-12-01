@@ -558,14 +558,19 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
   } else throw new Error(`Unknown approximation: ${method}`);
 
   // Intensity prefactor, normalised to monitor counts: R0/Rmon with
-  //   R0   = (kf/ki) pi^2 (ki^3 cot thetaM)(kf^3 cot thetaA)/(4 sin thetaM sin thetaA)
+  //   R0   = (1/ki) pi^2 (ki^3 cot thetaM)(kf^3 cot thetaA)/(4 sin thetaM sin thetaA)
   //          * sqrt(det F / det H) * (2pi)^-2 sqrt(det M)       (source flux)
   //   Rmon = (1/ki) pi (ki^3 cot thetaM)/(2 sin thetaM) * sqrt(det f / det Hmon)
   //   H = G + C'FC, Hmon = g + c'fc (Cooper-Nathans);
   //   H = [D(S+T'FT)^-1 D']^-1 + G, Hmon = [d(s+t'ft)^-1 d']^-1 + g (Popovici).
+  // kf^3 cot(thetaA) is the analyzer acceptance in d^3kf.  The cross-section
+  // (kf/ki) S is per dOmega dEf, and d^3kf = (m/hbar^2) kf dOmega dEf, so per
+  // d^3kf it is S/ki (up to a constant): the 1/ki in R0, not kf/ki.  With the
+  // 1/v monitor the counts per monitor go as kf^3 cot(thetaA) (checked by a
+  // ray-tracing simulation of a flat S(Q,w) at fixed Ei: kf^3.002+-0.067).
   // The convolution uses the resolution function normalised to unit volume,
   // so the prefactor is R0/Rmon (2pi)^2/sqrt(det M); ki^3 cot(thetaM) cancels:
-  //   prefactor = kf (kf^3 cot thetaA) pi/(2 sin thetaA) sqrt(det F det Hmon / (det H det f)).
+  //   prefactor = (kf^3 cot thetaA) pi/(2 sin thetaA) sqrt(det F det Hmon / (det H det f)).
   // G, F and S hold standard deviations (FWHM converted), as do the
   // determinants; with FWHM values R0/Rmon would be 8 ln2 larger.
   // Eckold-Sobolev: the Cooper-Nathans prefactor times the transmission
@@ -579,7 +584,7 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
     }
     const lr=(logAbsDet(F)-lnH-logAbsDet(f2)+lnHmon)/2;
     const Ra=kf*kf*kf/Math.abs(tand(thetaA));
-    let v=Ra*PI/(2*Math.abs(sind(thetaA)))*Math.exp(lr)*kf;
+    let v=Ra*PI/(2*Math.abs(sind(thetaA)))*Math.exp(lr);
     if(method==='Eckold-Sobolev') v=esRelative===null ? NaN : v*esRelative;
     else if(absorption?.applied) v*=absorption.A;
     prefactor=Number.isFinite(v) ? v : null;
