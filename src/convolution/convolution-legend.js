@@ -88,7 +88,9 @@ export function legendFields(k,lookup={}){
   const pts=k.pts||[];
   const pos=pts.length ? `${qText(pts)}\nħω=${hwText(pts)} meV` : (k.label||'');
   const si=k.settings?.instrument, cv=k.settings?.convolution;
-  const scheme=[si?.method||k.method||'',integrationText(cv,lookup),`Absorption: ${cv?.convAbsorption1D==='on' ? 'on' : 'off'}`].filter(Boolean).join('\n');
+  // (The approximation of Convolution; files before it was recorded: the
+  // one of the curve, else Simulation's.)
+  const scheme=[cv?.convMethod1D||k.method||si?.method||'',integrationText(cv,lookup),`Absorption: ${cv?.convAbsorption1D==='on' ? 'on' : 'off'}`].filter(Boolean).join('\n');
   if(!si) return {pos,scheme};
   // Ei and Ef: the fixed one, the other from ħω (a range when ħω moves).
   const e=Number(si.energy), eiFixed=si.energyMode==='Ei fixed';

@@ -75,7 +75,6 @@ const anaVars=phi0=>({kx:unit(KX_F),ky:unit(KY_F),kz:comb([[-1,unit(KZ_F)]]),aux
 //  box: edges [unit vector, length] (thickness, width, height: 13 × 13 × 9);
 //  cylinder: axis (unit vector), diameter, length (17 × 17 in the disc,
 //  9 along the axis).
-// sample.lRef: the mean thickness of the sample along the beam (see below).
 function samplePoints(sample){
   const pts=[];
   const grid=n=>Array.from({length:n},(_,i)=>-0.5+(i+0.5)/n);
@@ -95,7 +94,7 @@ function samplePoints(sample){
       for(const c of gz) pts.push([0,1,2].map(i=>x*p1[i]+y*p2[i]+c*L*ax[i]));
     }
   }
-  return {pts,dV,lRef:sample.lRef};
+  return {pts,dV};
 }
 // Integrate the k-like variables (kIdx) of exp(−uᵀQu) at fixed r:
 // ∫ = π^{n/2} / sqrt(det Qkk) · exp(−rᵀPr); mean of k = −Qkk⁻¹ Qkr r.
@@ -176,7 +175,7 @@ export function eckoldSobolev(p,B){
   // The uniform grid of the sample; with absorption (p.absorption = {muI,
   // muF} in 1/m) the points and weights of absorbingPoints, which weight
   // each point by the attenuation of the incident and scattered beams.
-  const grid=samplePoints(p.sample), {dV,lRef}=grid;
+  const grid=samplePoints(p.sample), {dV}=grid;
   const ab=p.absorption ? absorbingPoints(p.sample,p.phi0,p.absorption.muI,p.absorption.muF) : null;
   const pts=ab ? ab.pts : grid.pts;
   const {W,ws,m}=wsum(pts,all.P,ab ? ab.q : null);
@@ -195,25 +194,25 @@ export function eckoldSobolev(p,B){
   const Minv=matmul(matmul(B,covK),transpose(B));
 
   // Intensity per monitor count, relative to Cooper-Nathans:
-  //   T / T_CN × fraction,
-  // T = ∫∫ Wi Wf / ∫ Wi over the sample (unit-peak Gaussians): the
-  // transmission of the spectrometer per neutron reaching the sample;
+  //   T / T_CN × attenuation,
+  // T = ∫∫ Wi Wf / ∫ Wi at the centre of the sample (unit-peak Gaussians):
+  // the transmission of the spectrometer per neutron reaching the sample;
   // T_CN: the same in the Cooper-Nathans limit (point sample, flat crystals,
   // unlimited sizes; collimators p.cnColl);
-  // fraction = ∫_V Wi dV / (lRef ∫ Wi dy dz): the part of the monitored
-  // beam (all of it, at the sample position) that meets the sample, with
-  // the path length in units of the mean thickness lRef (1 for a beam
-  // inside the sample, the area fraction for a beam larger than it).
+  // attenuation = ∫_V W att dV / ∫_V W dV: with absorption, the attenuation
+  // of the sample points weighted by the intensity each gives (1 without).
+  // As Cooper-Nathans and Popovici, per unit volume of sample in the beam:
+  // how much of the beam meets the sample (a sample smaller than the beam
+  // loses the rest) is left out; it was in, and made a small sample an
+  // order of magnitude weaker than with them.
   // calcResolution multiplies the result by the Cooper-Nathans prefactor,
   // so the two share one normalisation (reflectivities, monitor).
   let relative=null;
   try{
     const kAll=[KX_I,KY_I,KZ_I,KX_F,KY_F,KZ_F,AUX_I,AUX_F], kInc=[KX_I,KY_I,KZ_I,AUX_I];
     const incR=reduce(Qinc,kInc);
-    const Wi=wsum(grid.pts,incR.P).W;
-    const Pyz=[[incR.P[1][1],incR.P[1][2]],[incR.P[2][1],incR.P[2][2]]];
-    const beam=Math.PI/Math.sqrt(Pyz[0][0]*Pyz[1][1]-Pyz[0][1]*Pyz[1][0]);   // ∫ Wi dy dz / ∫ Wi dk
-    const lnT=all.lnNorm-incR.lnNorm+Math.log(Wvol/(lRef*beam));
+    const att=ab ? Wvol/(wsum(grid.pts,all.P).W*dV) : 1;
+    const lnT=all.lnNorm-incR.lnNorm+Math.log(att);
     const lim={...p,wSource:Infinity,hSource:Infinity,wMono:Infinity,hMono:Infinity,wAna:Infinity,hAna:Infinity,
       wDet:Infinity,hDet:Infinity,invRhoM:0,invRhoMv:0,invRhoA:0,invRhoAv:0,...p.cnColl};
     const Ql=zeros(NU,NU), Qlinc=zeros(NU,NU);

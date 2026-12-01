@@ -19,7 +19,17 @@ import {installConvolutionMaps} from './convolution-maps.js';
 import {installConvolutionScan} from './convolution-scan.js';
 import {installConvolutionCsv} from './convolution-csv.js';
 
-export function createConvolutionUI(deps){
+// The approximation of Convolution: a setting of its own (Cooper-Nathans or
+// Popovici; Eckold-Sobolev is not offered: its intensity is not normalised
+// as those two), shared by the 2D slice and the 1D cut.  Every part of
+// Convolution reads the base through deps, so the base carries it.
+const CONV_METHODS=['Cooper-Nathans','Popovici'];
+export function createConvolutionUI(pageDeps){
+  const convMethod=()=>{ const v=pageDeps.$('convMethod2D')?.value; return CONV_METHODS.includes(v) ? v : 'Popovici'; };
+  const deps={...pageDeps,collectResolutionBase:(...args)=>{
+    const b=pageDeps.collectResolutionBase(...args);
+    return {...b,approximation:{...(b.approximation||{}),method:convMethod()}};
+  }};
   // State shared by the parts (read and written as state.name).
   const state={
     text:'',
@@ -125,7 +135,6 @@ export function createConvolutionUI(deps){
       $(tab)?.classList.toggle('active',on); $(tab)?.setAttribute('aria-selected',String(on));
     }
     if(name==='correction') document.dispatchEvent(new CustomEvent('plane-tas:correction-shown'));
-    if(conv && $('method')) for(const id of ['convMethod2D','convMethod1D']) if($(id)) $(id).value=$('method').value;
     if(persist) try{ localStorage.setItem('plane-tas-resolution-pane',name); }catch(_e){}
     requestAnimationFrame(()=>{ fitHeight(); resizePlots(); fns.renderTableRows(); });
   }
@@ -167,11 +176,13 @@ export function createConvolutionUI(deps){
     $('cifClearButton')?.addEventListener('click',heads);
     fns.updateRangeHeads();
     $('convResetRanges')?.addEventListener('click',()=>{ if(state.interp){ fns.fillRanges(); fns.saveInputs(); } });
-    // Approximation: the same setting as Simulation.
-    // Approximation: one setting (Simulation's), shown in the 2D slice and
-    // 1D cut rows.
-    for(const id of ['convMethod2D','convMethod1D']) $(id)?.addEventListener('change',()=>{ const m=$('method'); if(m){ m.value=$(id).value; m.dispatchEvent(new Event('change',{bubbles:true})); } });
-    $('method')?.addEventListener('change',()=>{ for(const id of ['convMethod2D','convMethod1D']) if($(id)) $(id).value=$('method').value; });
+    // Approximation: one setting of Convolution, shown in the 2D slice and
+    // 1D cut rows (a stored value it no longer offers: Popovici).
+    { const v=convMethod(); for(const id of ['convMethod2D','convMethod1D']) if($(id)) $(id).value=v; }
+    for(const id of ['convMethod2D','convMethod1D']) $(id)?.addEventListener('change',()=>{
+      const v=$(id).value; for(const o of ['convMethod2D','convMethod1D']) if(o!==id && $(o) && $(o).value!==v) $(o).value=v;
+      fns.saveInputs?.();
+    });
     $('convCalculate2D')?.addEventListener('click',fns.calculate2D);
     $('convLoad2D')?.addEventListener('click',()=>$('convLoad2DFile')?.click());
     $('convLoad2DClear')?.addEventListener('click',()=>fns.clearLoaded('2D'));

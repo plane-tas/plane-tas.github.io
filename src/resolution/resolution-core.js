@@ -166,8 +166,7 @@ export function sampleFrameCoordinates(lc,rl,hkl){
 // Angles: geom.sample_normal_angles / sample_axis_angles = [theta, phi] in
 // degrees, theta from Z and phi from X towards Y (sampleFrame).
 // horizontal / vertical: largest horizontal and total vertical extent
-// (geometric divergences); lRef: mean thickness of the horizontal
-// cross-section over its orientations (Eckold-Sobolev intensity).
+// (geometric divergences).
 export function sampleShapeGeometry(geom,UB,lc){
   const len=(v,def)=>Number(v)>0 ? Math.max(Number(v),1e-4) : def;
   const ang=(v,def)=>Array.isArray(v) && v.every(x=>Number.isFinite(Number(x))) ? v.map(Number) : def;
@@ -182,14 +181,13 @@ export function sampleShapeGeometry(geom,UB,lc){
     const t=len(geom.sample_u,0.005), wl=len(geom.sample_v,0.02), H=len(geom.sample_height,0.02);
     const edges=[[n,t],[w,wl],[h,H]];
     return {shape:'box',edges,
-      horizontal:Math.max(...edges.map(([e,L])=>L*hyp(e))), vertical:edges.reduce((s,[e,L])=>s+L*Math.abs(e[2]),0),
-      lRef:PI*t*wl/(2*(t+wl))};
+      horizontal:Math.max(...edges.map(([e,L])=>L*hyp(e))), vertical:edges.reduce((s,[e,L])=>s+L*Math.abs(e[2]),0)};
   }
   const [th,ph]=ang(geom.sample_axis_angles,[0,0]);
   const a=sampleDirectionFromAngles(frame,th,ph);
   const D=len(geom.sample_diameter,0.01), L=len(geom.sample_height,0.02);
   return {shape:'cylinder',axis:a,diameter:D,length:L,
-    horizontal:Math.max(D,L*hyp(a)), vertical:L*Math.abs(a[2])+D*hyp(a), lRef:PI*D/4};
+    horizontal:Math.max(D,L*hyp(a)), vertical:L*Math.abs(a[2])+D*hyp(a)};
 }
 // Second moments <r r^T> of the uniform sample (sample frame, m^2):
 // an edge a along e gives a^2/12 e e^T; a cylinder L^2/12 along the axis
@@ -434,8 +432,8 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
     const [ex,ey,ez]=qFrame;
     const toKi=v=>{ const a=dot(v,ex), b=dot(v,ey); return [a*cosd(phi)-b*sind(phi),a*sind(phi)+b*cosd(phi),dot(v,ez)]; };
     return sampleShape.shape==='box'
-      ? {shape:'box',edges:sampleShape.edges.map(([e,L])=>[toKi(e),L]),lRef:sampleShape.lRef}
-      : {shape:'cylinder',axis:toKi(sampleShape.axis),diameter:sampleShape.diameter,length:sampleShape.length,lRef:sampleShape.lRef};
+      ? {shape:'box',edges:sampleShape.edges.map(([e,L])=>[toKi(e),L])}
+      : {shape:'cylinder',axis:toKi(sampleShape.axis),diameter:sampleShape.diameter,length:sampleShape.length};
   };
   // Absorption (geom.absorption: attenuation coefficient mu (1/cm) tabulated
   // against the wavelength lambda (Å), and apply): mu at ki and kf and the

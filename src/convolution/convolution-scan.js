@@ -87,7 +87,7 @@ export function installConvolutionScan(context){
         sc.pts=sc.pts.slice(0,I.length);
         sc.label+=` (stopped at ${I.length} of ${total} points)`;
       }
-      state.scan={...sc,I,method:$('method')?.value||'',settings};
+      state.scan={...sc,I,method:base.approximation?.method||'',settings};
       fns.showConvTab('1d');
       refreshKept();
       const notes=[];
@@ -267,7 +267,7 @@ export function installConvolutionScan(context){
     if(!state.scan) return;
     // The colour chosen for the current curve, else the first palette colour
     // not in use (a colour stays with its curve when others are removed).
-    fns.kept.push({...state.scan,method:state.scan.method||$('method')?.value||'',color:state.scan.color||fns.nextColor()});
+    fns.kept.push({...state.scan,color:state.scan.color||fns.nextColor()});
     state.scan=null;
     refreshKept();
   }

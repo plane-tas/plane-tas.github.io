@@ -49,11 +49,12 @@ export function installConvolutionSettings(context){
   // put back after a reload (before the table is read, so its defaults do
   // not overwrite them).
   const RANGE_IDS=['U','V','W','E'].flatMap(n=>[`conv${n}min`,`conv${n}max`,`conv${n}bin`]);
+  const CONV_METHODS=['Cooper-Nathans','Popovici'];
   const SCAN_INPUT_IDS=['convH0','convK0','convL0','convE0','convH1','convK1','convL1','convE1','convPoints1D'];
   // One table format: [index] h k l E1 … En I1 … In (blocks); the index
   // column is found from the column count.
   const formatValue=()=>'block';
-  const INPUT_IDS=[...RANGE_IDS,...SCAN_INPUT_IDS,'convSamples2D','convSamples1D','convGrid2D','convGrid1D','convIntegration2D','convIntegration1D','convAbsorption2D','convAbsorption1D','convCsvName2D','convCsvName1D'];
+  const INPUT_IDS=[...RANGE_IDS,...SCAN_INPUT_IDS,'convSamples2D','convSamples1D','convGrid2D','convGrid1D','convIntegration2D','convIntegration1D','convAbsorption2D','convAbsorption1D','convMethod2D','convMethod1D','convCsvName2D','convCsvName1D'];
   // Calculation settings written into Save CSV and put back by Load CSV:
   // instrument (sidebar and Resolution instrument details), lattice,
   // scattering plane, and the entries of the 2D slice or 1D cut box.
@@ -66,7 +67,7 @@ export function installConvolutionSettings(context){
     'mosSamH','mosSamV','sampleShape','sampleUcm','sampleVcm','sampleDcm','sampleHcm','sampleThetaN','samplePhiN','sampleThetaA','samplePhiA','corrSource','corrFormula','corrDensity',
     'L0','L1','L2','L3','srcWcm','srcHcm','sourceShape','detWcm','detHcm','detectorShape',
     'sampleSpaceGroupNumber','a','b','c','alpha','beta','gamma','Uh','Uk','Ul','Vh','Vk','Vl','unit'];
-  const BOX_SETTING_IDS={'2D':[...RANGE_IDS,'convIntegration2D','convSamples2D','convGrid2D','convAbsorption2D'],'1D':[...SCAN_INPUT_IDS,'convIntegration1D','convSamples1D','convGrid1D','convAbsorption1D']};
+  const BOX_SETTING_IDS={'2D':[...RANGE_IDS,'convMethod2D','convIntegration2D','convSamples2D','convGrid2D','convAbsorption2D'],'1D':[...SCAN_INPUT_IDS,'convMethod1D','convIntegration1D','convSamples1D','convGrid1D','convAbsorption1D']};
   const controlValue=el=>el.type==='checkbox' ? !!el.checked : el.value;
   function settingsSnapshot(dim){
     const pick=ids=>Object.fromEntries(ids.filter(id=>$(id)).map(id=>[id,controlValue($(id))]));
@@ -124,7 +125,19 @@ export function installConvolutionSettings(context){
       if(inst[box]!==undefined) put(sel,inst[sel]??(yes(inst[box]) ? 'focusing' : 'flat'));
     if(inst.gm1!==undefined) put('coll1Type',inst.coll1Type??(yes(inst.gm1) ? 'supermirror' : 'soller'));
     if(inst.coll3Type!==undefined){ const c3=$('coll3Type'); if(c3 && c3.value!==String(inst.coll3Type)){ c3.value=String(inst.coll3Type); c3.dispatchEvent(new Event('change',{bubbles:true})); } }
-    for(const [id,v] of Object.entries(set.convolution||{})) if(BOX_SETTING_IDS[dim].includes(id)) put(id,v);
+    for(const [id,v] of Object.entries(set.convolution||{})) if(BOX_SETTING_IDS[dim].includes(id) && !/^convMethod/.test(id)) put(id,v);
+    // The approximation of Convolution (Cooper-Nathans or Popovici): the
+    // file's, or (files before it was recorded) the approximation of
+    // Simulation it was calculated with.  Eckold-Sobolev is not offered in
+    // Convolution: Popovici, with a note.
+    if(set.convolution && Object.keys(set.convolution).length){
+      const m=set.convolution[`convMethod${dim}`] ?? inst.method;
+      if(m!==undefined && m!==''){
+        const ok=CONV_METHODS.includes(String(m));
+        for(const id of ['convMethod2D','convMethod1D']) put(id,ok ? String(m) : 'Popovici');
+        if(!ok) notes.push(`${m} is not available in Convolution: Popovici is used.`);
+      }
+    }
     // Sample directions written as H K L (files of the first release with
     // them): converted to the angles with the lattice and U, V just set.
     if(['sampleNh','sampleAh'].some(id=>inst[id]!==undefined))

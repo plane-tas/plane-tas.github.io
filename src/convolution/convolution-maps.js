@@ -501,9 +501,8 @@ export function installConvolutionMaps(context){
     return [x,y];
   }
   function ellipseTraces(A,B,E,ia,ib,ie){
-    // Absorption changes the shape only in Eckold-Sobolev (Cooper-Nathans and
-    // Popovici: the intensity only), so it is left out of the others.
-    let base; try{ base=collectResolutionBase(); try{ base=fns.withAbsorption(base,'2D'); }catch(_e){} if(base.approximation?.method!=='Eckold-Sobolev') base=fns.withoutAbsorption(base); }catch(_e){ return {EU:[],EV:[],UV:[]}; }
+    // (Absorption changes the intensity only, not the shape: left out.)
+    let base; try{ base=collectResolutionBase(); }catch(_e){ return {EU:[],EV:[],UV:[]}; }
     const sig=JSON.stringify([base.config,base.approximation,base.col,base.mos,base.focusing,base.geom,base.lc?.a,base.lc?.b,base.lc?.c,state.volume.U,state.volume.V,sliceOffset(state.volume)]);
     if(ellCache.sig!==sig){ ellCache.clear(); ellCache.sig=sig; }
     const span=arr=>arr[arr.length-1]-arr[0];

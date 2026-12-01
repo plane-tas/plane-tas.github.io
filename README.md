@@ -32,11 +32,11 @@ PLANE-TAS is a browser-based tool for planning neutron triple-axis spectrometer 
 
 ### Convolution
 
-- Convolution of a dispersion table (h, k, l, energies and intensities of each branch, on a regular grid or as scattered points) with the TAS resolution, under Resolution → Convolution.
+- Convolution of a dispersion table (h, k, l, energies and intensities of each branch, on a regular grid or as scattered points) with the TAS resolution (Cooper–Nathans or Popovici), under Resolution → Convolution.
 - **2D slice**: three maps (ħω along U, ħω along V, and the U–V plane) over an h, k, l, ħω range, with sliders, the bare dispersion, resolution ellipses and an adjustable colour scale.
 - **1D cut**: a scan between two (H, K, L, ħω) points; results can be kept for comparison.
 - Integration over the resolution ellipsoid on an automatic grid (default) or by Monte Carlo sampling; an estimated calculation time is shown before calculating.
-- **Absorption** (2D slice and 1D cut): the transmission of the sample from Resolution → Correction; Cooper–Nathans and Popovici multiply the intensity by T, Eckold–Sobolev weights each point of the sample by its attenuation.
+- **Absorption** (2D slice and 1D cut): the transmission of the sample from Resolution → Correction multiplies the intensity.
 - Save CSV writes the results with every calculation setting (instrument, lattice, scattering plane, ranges); Load CSV restores them. Save figure saves the 1D plot with its legend.
 
 ### Structure editor and reflections
