@@ -209,6 +209,12 @@
 #resolutionCorrectionPane .correction-material #corrFormula{width:calc(220px * var(--tas-density))}
 #resolutionCorrectionPane .correction-material #corrDensity{width:calc(110px * var(--tas-density))}
 #resolutionCorrectionPane:has(#corrSource option[value="cif"]:checked) .corr-formula-field{display:none}
+#resolutionCorrectionPane:not(:has(#corrSource option[value="cif"]:checked)) .corr-cif-field{display:none}
+#resolutionCorrectionPane .correction-material .corr-cif-field{flex:1 1 0;min-width:calc(160px * var(--tas-density))}
+#resolutionCorrectionPane .correction-material #corrCifName{width:100%}
 #resolutionCorrectionPane .convolution-box-head>.convolution-estimate{grid-column:5}
 @container (max-width:720px){ #resolutionCorrectionPane .convolution-box-head>.convolution-estimate{grid-column:auto} }
-#resolutionCorrectionPane .correction-plot-1d .convolution-plot{height:calc(420px * var(--tas-density))}
+/* The card fills the pane (fitted to the window as Convolution); the plots take the rest. */
+#resolutionCorrectionPane .correction-card{flex:1 1 auto;margin:0;min-height:0;display:flex;flex-direction:column}
+/* 1D cut: never lower than the former fixed height. */
+#resolutionCorrectionPane .correction-plot-1d{min-height:calc(420px * var(--tas-density))}

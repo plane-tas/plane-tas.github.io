@@ -25,6 +25,7 @@ import {parseNumericValue} from '../../app/dom-utils.js';
 import {applyWhileTyping} from '../../core/live-entry.js';
 import {fmt as fmtC} from '../../convolution/convolution-legend.js';
 import {instrumentSettings} from '../../convolution/instrument-settings.js';
+import {fitPaneHeight} from '../../convolution/fit-pane-height.js';
 
 const LAMBDA=Array.from({length:121},(_,i)=>0.4*Math.pow(50,i/120));   // 0.4–20 Å
 // Limits of the 2D box and the 1D cut, and of the expected time.
@@ -639,8 +640,19 @@ export function installCorrection(ctx){
       const on=key===t; $(tab)?.classList.toggle('active',on); $(tab)?.setAttribute('aria-selected',String(on)); if($(p)) $(p).hidden=!on;
     }
     try{ localStorage.setItem('plane-tas-correction-tab',t); }catch(_e){}
-    requestAnimationFrame(()=>{ for(const id of ['corrMapEU','corrMapEV','corrMapUV','corrPlot1D']){ const el=$(id); if(el?._fullLayout && el.offsetParent) Plotly.Plots.resize(el); } });
+    requestAnimationFrame(fitAndResize);
   }
+  // Desktop: the pane fills the window height, as Convolution
+  // (fit-pane-height.js); then the plots follow their boxes.
+  function fitAndResize(){
+    if(!visible()) return;
+    const box=$('corrLayout');
+    fitPaneHeight(box,box?.querySelector('.correction-card'));
+    if(!plotly()) return;
+    for(const id of ['corrMapEU','corrMapEV','corrMapUV','corrPlot1D']){ const el=$(id); if(el?._fullLayout && el.offsetParent) Plotly.Plots.resize(el); }
+  }
+  window.addEventListener('resize',fitAndResize);
+  document.addEventListener('click',e=>{ if(e.target?.closest?.('.tab-button,#tabResolution')) requestAnimationFrame(fitAndResize); });
   for(const b of document.querySelectorAll('[data-corr-tab]')) b.addEventListener('click',()=>showTab(b.dataset.corrTab));
   { let t='2d'; try{ t=localStorage.getItem('plane-tas-correction-tab')||'2d'; }catch(_e){} showTab(t==='1d' ? '1d' : '2d'); }
   $('corrCalculate2D')?.addEventListener('click',calculate2D);
@@ -695,7 +707,7 @@ export function installCorrection(ctx){
   }
   function refresh(){ heads(); calcButtons(); scheduleEstimate(); }
   function schedule(){ clearTimeout(timer); timer=setTimeout(()=>{ if(visible()) refresh(); },150); }
-  document.addEventListener('plane-tas:correction-shown',()=>requestAnimationFrame(refresh));
+  document.addEventListener('plane-tas:correction-shown',()=>requestAnimationFrame(()=>{ fitAndResize(); refresh(); }));
   calcButtons();
   // The CIF/mCIF can arrive without an input event (restored after load):
   // checked again when the pointer comes into the pane.

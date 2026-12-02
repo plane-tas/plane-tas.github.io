@@ -39,7 +39,7 @@ function showFileName(el,name){
 // Re-fit when the boxes change width.
 if(typeof ResizeObserver==="function"){
   const ro=new ResizeObserver(entries=>{ for(const e of entries){ const el=e.target; if(el.dataset.fullName) showFileName(el,el.dataset.fullName); } });
-  queueMicrotask(()=>{ for(const id of ["cifFileName","cifGeneratorSourceName"]){ const el=document.getElementById(id); if(el) ro.observe(el); } });
+  queueMicrotask(()=>{ for(const id of ["cifFileName","cifGeneratorSourceName","corrCifName"]){ const el=document.getElementById(id); if(el) ro.observe(el); } });
 }
 
 function updateCifUI(){
@@ -49,7 +49,7 @@ function updateCifUI(){
   // and the end with the extension (.cif / .mcif stays visible); the hover
   // text is the full file name.
   const fileName=getSelectedCifFileName();
-  for(const id of ["cifFileName","cifGeneratorSourceName"]) showFileName($(id),fileName);
+  for(const id of ["cifFileName","cifGeneratorSourceName","corrCifName"]) showFileName($(id),fileName);
   const clearButton=$("cifClearButton");
   if(clearButton) clearButton.disabled=!getSelectedCifStructure();
   const showCurrentButton=$("cifShowCurrent");

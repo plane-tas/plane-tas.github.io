@@ -568,12 +568,13 @@
 </div>
 </div>
 <div id="resolutionCorrectionPane" role="tabpanel" aria-labelledby="resolutionTabCorrection" hidden>
-<div class="convolution-layout correction-layout">
+<div class="convolution-layout correction-layout" id="corrLayout">
 <section class="calc-card convolution-card correction-card" id="correctionAbsorption">
 <div class="correction-material">
 <label>Material<select id="corrSource"><option value="formula" selected>Formula</option><option value="cif">Selected CIF/mCIF</option></select></label>
 <label class="corr-formula-field">Formula<input id="corrFormula" type="text" spellcheck="false" placeholder="e.g. MnF2"/></label>
 <label class="corr-formula-field">Density (g/cm³)<input id="corrDensity" type="number" min="0" step="0.01"/></label>
+<label class="corr-cif-field">CIF/mCIF<input aria-label="Selected CIF/mCIF used for the correction" class="cif-file-name" id="corrCifName" readonly="" type="text" value="No file selected" data-no-persist=""/></label>
 </div>
 <div class="convolution-tab-wrap">
 <div aria-label="Correction view" class="geometry-card-tabs convolution-tabs correction-tabs" role="tablist">

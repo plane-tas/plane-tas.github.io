@@ -8,6 +8,7 @@
 // The parts are in convolution-settings / -table / -calc / -maps / -scan /
 // -csv.js; they share the object state and find each other's functions in fns.
 import {applyWhileTyping} from '../core/live-entry.js';
+import {fitPaneHeight} from './fit-pane-height.js';
 import {CORRECTION_ENABLED} from '../resolution/ui/correction.js';
 import {setInstrumentSettings} from './instrument-settings.js';
 import {fmt} from './convolution-legend.js';
@@ -80,26 +81,11 @@ export function createConvolutionUI(pageDeps){
   const plotly=()=>typeof Plotly!=='undefined';
 
   // ------------------------------------------------------------ layout ---
-  // Desktop: the convolution pane fills the window height (like the CIF
-  // generator); plots and the table take the remaining space.
+  // Desktop: the convolution pane fills the window height (fit-pane-height.js).
   function fitHeight(){
     const box=$('convLayout'), pane=$('resolutionConvolutionPane');
     if(!box || !pane || pane.hidden) return;
-    if(window.innerWidth<=1100){ box.style.height=''; return; }
-    // Position in the scrolled content (the main column scrolls, not the window).
-    const top=box.getBoundingClientRect().top+((box.closest('.main-scroll')||box.closest('main'))?.scrollTop||0)+window.scrollY;
-    // Never shorter than what the controls plus a usable plot need: on a
-    // short window the page scrolls instead of cutting the plots off.
-    const d=window.tasUIDensity?.() || 1;
-    // The card holds the file row, the note and the tabs: count its parts
-    // above the tabs (and its padding).
-    const cardEl=box.querySelector('.convolution-file-card');
-    const card=cardEl ? [...cardEl.children].filter(el=>!el.classList.contains('convolution-tab-wrap')).reduce((sum,el)=>sum+el.offsetHeight,0)+30 : 0;
-    const tabs=box.querySelector('.convolution-tabs')?.offsetHeight||0;
-    const active=[...box.querySelectorAll('.convolution-tab-pane')].find(el=>!el.hidden);
-    const fixed=active ? [...active.children].filter(el=>!el.matches('.convolution-plots,.convolution-scan-layout,.convolution-table-scroll')).reduce((sum,el)=>sum+el.offsetHeight,0) : 0;
-    const need=card+tabs+fixed+Math.round(340*d)+40;
-    box.style.height=`${Math.max(560,need,Math.floor(window.innerHeight-top-14))}px`;
+    fitPaneHeight(box,box.querySelector('.convolution-file-card'));
   }
   function showConvTab(name){
     const tabs={data:['convTabData','convPaneData'],'2d':['convTab2D','convPane2D'],'1d':['convTab1D','convPane1D']};
