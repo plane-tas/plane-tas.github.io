@@ -338,12 +338,14 @@ export function installCorrection(ctx){
     vol._obl={toXY,toAB,x0,x1,y0,y1,xs:Array.from({length:nx},(_,i)=>x0+(x1-x0)*i/(nx-1)),ys:Array.from({length:ny},(_,j)=>y0+(y1-y0)*j/(ny-1)),ux,vy};
     return vol._obl;
   }
+  // Transmission is an absolute quantity: the colour scale is 0 to 1 unless
+  // set in the entries; with log the upper end is 1 and the lower end the
+  // smallest positive transmission (not below 10⁻⁶).
   function colourRange(I,log){
-    let lo=Infinity, hi=-Infinity;
-    for(const v of I){ if(!Number.isFinite(v)) continue; if(log && !(v>0)) continue; if(v<lo) lo=v; if(v>hi) hi=v; }
-    if(!(hi>=lo)) return [0,1];
-    if(log) lo=Math.max(lo,hi*1e-6);
-    return [lo,hi];
+    if(!log) return [0,1];
+    let lo=Infinity;
+    for(const v of I){ if(Number.isFinite(v) && v>0 && v<lo) lo=v; }
+    return lo<1 ? [Math.max(lo,1e-6),1] : [0.1,1];
   }
   function showZRange(){
     const log=!!$('corrLog2D')?.checked, def=log ? ['1e-4','1'] : ['0','1'];
@@ -526,12 +528,16 @@ export function installCorrection(ctx){
     const cfg=S.base.config, Efix=cfg.energy_mode==='Ei fixed' ? cfg.Ei : cfg.Ef;
     const head=qeMapTitle({inst:{name},energyMode:cfg.energy_mode,Ei:Efix,Ef:Efix});
     const frame={showline:true,mirror:true,linecolor:'#555',linewidth:1.2,ticks:'outside',zeroline:false};
-    Plotly.react('corrPlot1D',[{x,y,customdata:cd,mode:'lines+markers',line:{color:'#1f5fa8',width:2},marker:{size:5},
+    // 0 to 1 as the maps (log: the smallest transmission to 1); the points at
+    // the ends are not clipped.
+    const pos=y.filter(v=>v>0), lo=pos.length ? Math.min(...pos) : 0.1;
+    const yRange=log ? [Math.log10(lo<1 ? Math.max(lo,1e-6) : 0.1),0] : [0,1];
+    Plotly.react('corrPlot1D',[{x,y,customdata:cd,mode:'lines+markers',line:{color:'#1f5fa8',width:2},marker:{size:5},cliponaxis:false,
       hovertemplate:'(%{customdata[0]:.3f}, %{customdata[1]:.3f}, %{customdata[2]:.3f}), ħω = %{customdata[3]:.3f} meV<br>2θ = %{customdata[4]:.2f}°<br>T = %{y:.4g}<extra></extra>'}],
       {font:{size:PLOT_FONTS.tick},showlegend:false,margin:{l:80,r:20,t:head ? 62 : 40,b:60},
        title:{text:`${head ? head+'<br>' : ''}${pt(S.L.p0)} → ${pt(S.L.p1)}`,font:{size:TITLE_SIZE},x:0.5,xanchor:'center'},
        xaxis:{...frame,title:{text:ax.name,font:{size:PLOT_FONTS.axis}}},
-       yaxis:{...frame,title:{text:'Transmission',font:{size:PLOT_FONTS.axis}},type:log ? 'log' : 'linear',rangemode:log ? undefined : 'tozero',exponentformat:'power'}},
+       yaxis:{...frame,title:{text:'Transmission',font:{size:PLOT_FONTS.axis}},type:log ? 'log' : 'linear',range:yRange,exponentformat:'power'}},
       {responsive:true,displaylogo:false});
   }
   function download1D(){

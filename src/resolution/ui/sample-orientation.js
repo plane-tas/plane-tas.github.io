@@ -79,6 +79,8 @@ export function installSampleOrientation(ctx){
     // An arrow from the origin; the label beyond its tip, or beside it
     // (side: the direction may lie along an axis).  An arrow towards or away
     // from the viewer is a circle (⊙ / ⊗) with its label below left.
+    // Axis labels: bold, in the colour of their arrow, with a white halo.
+    const labelStyle=color=>({'font-size':'14','font-weight':'700',fill:color,stroke:'#fff','stroke-width':'3.5','stroke-linejoin':'round','paint-order':'stroke'});
     const arrow=(v,len,color,label,{dash=false,side=false}={})=>{
       const a=P([0,0,0]), b=P(scale(v,len));
       const dx=b[0]-a[0], dy=b[1]-a[1], l=Math.hypot(dx,dy);
@@ -86,15 +88,15 @@ export function installSampleOrientation(ctx){
         svg.appendChild(el('circle',{cx:a[0],cy:a[1],r:5,fill:'none',stroke:color,'stroke-width':'1.4'}));
         if(depth(v)>0) svg.appendChild(el('circle',{cx:a[0],cy:a[1],r:1.6,fill:color}));
         else svg.appendChild(el('path',{d:`M${a[0]-3},${a[1]-3}L${a[0]+3},${a[1]+3}M${a[0]-3},${a[1]+3}L${a[0]+3},${a[1]-3}`,stroke:color,'stroke-width':'1.2'}));
-        svg.appendChild(el('text',{x:a[0]-8,y:a[1]+(side ? -9 : 17),'text-anchor':'end','font-size':'11',fill:'#000'},label));
+        svg.appendChild(el('text',{x:a[0]-8,y:a[1]+(side ? -9 : 17),'text-anchor':'end',...labelStyle(color)},label));
         return;
       }
-      svg.appendChild(el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:color,'stroke-width':'1.6',...(dash ? {'stroke-dasharray':'4 3'} : {})}));
+      svg.appendChild(el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:color,'stroke-width':'2',...(dash ? {'stroke-dasharray':'4 3'} : {})}));
       const ux=dx/l, uy=dy/l;
       svg.appendChild(el('polygon',{points:`${b[0]},${b[1]} ${b[0]-7*ux+3.5*uy},${b[1]-7*uy-3.5*ux} ${b[0]-7*ux-3.5*uy},${b[1]-7*uy+3.5*ux}`,fill:color}));
       const off=side ? [-uy*11,ux*11] : [ux*10,uy*10];
       const anchor=side ? (Math.abs(off[0])<4 ? 'middle' : off[0]>0 ? 'start' : 'end') : (Math.abs(ux)<0.3 ? 'middle' : ux>0 ? 'start' : 'end');
-      svg.appendChild(el('text',{x:b[0]+off[0],y:b[1]+off[1]+4,'text-anchor':anchor,'font-size':'11',fill:'#000'},label));
+      svg.appendChild(el('text',{x:b[0]+off[0],y:b[1]+off[1]+5,'text-anchor':anchor,...labelStyle(color)},label));
     };
     let vAlongY=false, v=null;
     try{
@@ -108,19 +110,25 @@ export function installSampleOrientation(ctx){
     arrow([0,0,1],1,AXIS_COLORS.Z,'Z (W)');
     if(v && !vAlongY) arrow(v,0.85,'#555','V',{dash:true});
     // The direction (cuboid normal / cylinder axis) and its angles.
-    const dirColor='#b35900';
+    const dirColor='#000';
     arrow(axis,1.05,dirColor,'',{side:true});
     const arc=(f,n)=>pts(Array.from({length:n+1},(_,i)=>f(i/n)));
-    const r=0.32;
-    if(th>0.5) svg.appendChild(el('polyline',{points:arc(t=>fromAngles(th*t,ph).map(x=>x*r),24),fill:'none',stroke:dirColor,'stroke-width':'1'}));
-    { const m=P(fromAngles(th/2,ph).map(x=>x*(r+0.1))); if(th>0.5) svg.appendChild(el('text',{x:m[0],y:m[1]+4,'text-anchor':'middle','font-size':'11',fill:'#000'},'θ')); }
+    const r=0.36;
+    // θ and φ: thick arcs and large bold labels in the colour of the
+    // direction, with a white halo so they stay legible over the shape.
+    const angleLabel=(m,text)=>svg.appendChild(el('text',{x:m[0],y:m[1]+5,'text-anchor':'middle','font-size':'15','font-weight':'700',
+      fill:dirColor,stroke:'#fff','stroke-width':'3.5','stroke-linejoin':'round','paint-order':'stroke'},text));
+    const angleArc=points=>svg.appendChild(el('polyline',{points,fill:'none',stroke:dirColor,'stroke-width':'2.2','stroke-linecap':'round'}));
+    if(th>0.5){
+      angleArc(arc(t=>fromAngles(th*t,ph).map(x=>x*r),24));
+      angleLabel(P(fromAngles(th/2,ph).map(x=>x*(r+0.14))),'θ');
+    }
     if(Math.sin(th*D2R)>0.05 && Math.abs(ph)>0.5){
-      svg.appendChild(el('polyline',{points:arc(t=>[r*Math.cos(ph*t*D2R),r*Math.sin(ph*t*D2R),0],24),fill:'none',stroke:dirColor,'stroke-width':'1'}));
-      const m=P([(r+0.1)*Math.cos(ph/2*D2R),(r+0.1)*Math.sin(ph/2*D2R),0]);
-      svg.appendChild(el('text',{x:m[0],y:m[1]+4,'text-anchor':'middle','font-size':'11',fill:'#000'},'φ'));
       // Projection of the direction onto the scattering plane.
       const a=P([0,0,0]), b=P([Math.cos(ph*D2R)*Math.sin(th*D2R),Math.sin(ph*D2R)*Math.sin(th*D2R),0]);
-      svg.appendChild(el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:dirColor,'stroke-width':'0.8','stroke-dasharray':'2 2'}));
+      svg.appendChild(el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:dirColor,'stroke-width':'2','stroke-dasharray':'4 3'}));
+      angleArc(arc(t=>[r*Math.cos(ph*t*D2R),r*Math.sin(ph*t*D2R),0],24));
+      angleLabel(P([(r+0.14)*Math.cos(ph/2*D2R),(r+0.14)*Math.sin(ph/2*D2R),0]),'φ');
     }
     if(!ok) svg.appendChild(el('text',{x:W/2,y:H-8,'text-anchor':'middle','font-size':'11',fill:'#000'},'Mount θ = 0° or 180°: use a cylinder'));
   }
