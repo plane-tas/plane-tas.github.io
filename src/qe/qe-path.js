@@ -94,7 +94,7 @@ function updateQESpurionWarning(cache,index){
 }
 
 function currentQEMapUnit(){
-  // The Constant E map is always in r.l.u. (|Q| is given in the hover labels).
+  // The Constant E map is always in r.l.u. (Q is given in the hover labels).
   return 'rlu';
 }
 

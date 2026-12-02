@@ -312,7 +312,7 @@ export function installConvolutionCalc(context){
   function withAbsorption(base,dim){
     if($(`convAbsorption${dim}`)?.value!=='on') return base;
     const r=correctionAbsorption();
-    if(!r?.table) throw new Error(`Absorption: ${r?.error||'enter the material in Resolution › Correction.'}`);
+    if(!r?.table) throw new Error(`Absorption: ${r?.error||'enter the material in Resolution › Absorption.'}`);
     return {...base,geom:{...base.geom,absorption:{lambda:r.table.lambda,mu:r.table.mu,apply:true}}};
   }
   // The base without absorption: for what needs only the resolution matrix

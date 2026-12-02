@@ -437,7 +437,7 @@ export function createQESingleCrystal(deps){
           color:backgroundColor(bg.slot,0.20+0.75*ratio),
           // S2 is evaluated at the ħω of the displayed slice (renderSingle).
           q:p.q,name:`BG${bg.index+1}: ${bg.key}`,
-          hoverHead:`BG${bg.index+1}: ${bg.key}<br>${representativePowderHklText(p)}<br>|Q| = ${p.q.toFixed(3)} Å⁻¹`,
+          hoverHead:`BG${bg.index+1}: ${bg.key}<br>${representativePowderHklText(p)}<br>Q = ${p.q.toFixed(3)} Å⁻¹`,
           hoverTail:p.intensityHover
         });
       }

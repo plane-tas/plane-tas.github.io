@@ -1,15 +1,21 @@
-// Sample › Dispersion: a dispersion table, or a 2D slice saved with Save CSV
-// in Resolution › Convolution, drawn on the single-crystal Q-E maps (not for
-// powder, diffractometers or 4-circle).  It is independent of Convolution:
-// one file at a time, read here and not kept after a reload.
+// Sample › Dispersion/Attenuation: a dispersion table, or a 2D slice saved
+// with Save CSV in Resolution › Convolution or Correction, drawn on the
+// single-crystal Q-E maps (not for powder, diffractometers or 4-circle).  It
+// is independent of those tabs: one file at a time, read here and not kept
+// after a reload.
 //   dispersion table ([index] h k l E1 … En I1 … In): each branch as a line
 //     coloured by its intensity -- on the Constant E map where it crosses
 //     the ħω of the slice, on the Q vector–E map along the path;
-//   2D slice: the convolved intensity as a colour map (its settings are put
-//     in when it is read; changing the lattice or the scattering plane
+//   2D slice: the convolved intensity (Convolution) or the transmission T
+//     of the sample (Correction) as a colour map (its settings are put in
+//     when it is read; changing the lattice or the scattering plane
 //     afterwards unsets it).
-// Colours: Viridis, relative to the maximum of the file; I min (at least
-// 0.01) is also the threshold below which nothing is drawn.
+// Colours: Viridis.  Intensities are relative to the maximum of the file;
+// I min (at least 0.01) is also the threshold below which nothing is
+// drawn.  T is absolute: T min / T max (in the places of I min / I max;
+// empty: the smallest / largest T of the slice) set the colour range, and
+// every value is drawn; outside the slice and where T has no value,
+// nothing.
 import {parseDispersionTable, createDispersionInterpolator} from '../convolution/convolution-core.js';
 import {hklToQ} from '../core/hkl-utils.js';
 import {dot} from '../core/tas-core.js';
@@ -26,7 +32,7 @@ const VIRIDIS=[[0,'#440154'],[0.06274509803921569,'#48186a'],[0.1254901960784313
   [0.7529411764705882,'#5ec962'],[0.8156862745098039,'#84d44b'],[0.8784313725490196,'#addc30'],[0.9411764705882353,'#d8e219'],[1,'#fde725']];
 
 const state={kind:null,name:'',interp:null,nBranch:0,iMax:1,volume:null,expected:null,gridCache:null};
-let deps={rerender:()=>{},parse2DText:null,applyFileSettings:null};
+let deps={rerender:()=>{},parse2DText:null,applyFileSettings:null,parseAttenuation2DText:null};
 
 const hexRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 function viridis(t){
@@ -53,6 +59,45 @@ function showName(){
 
 export function overlayActive(){ return !!state.kind; }
 export function overlayKind(){ return state.kind; }
+const isVolume=()=>state.kind==='conv2d' || state.kind==='atten2d';
+const attenuation=()=>state.kind==='atten2d';
+// The colour of a 2D slice: I / max, or T (absolute, 0 to 1).
+const volumeLabel=()=>attenuation() ? 'T' : 'I / max';
+// Hover: the colour maps of a 2D slice take none; the hover of the Q-E map
+// (HKL, Q, ħω, angles) adds the value of the slice at that point with
+// overlayValueText (one line, or '' where it has no value or is not drawn).
+export function overlayValueText(cache,hkl,hw){
+  if(!overlayDrawnFor(cache) || !isVolume()) return '';
+  try{
+    const V=state.volume, c=planeCoefficients(V.U,V.V)(hkl), be=bracket(V.E,hw);
+    if(!(c.off<1e-3) || !be) return '';
+    const v=volumeAt(c.a,c.b,be.lo,be.t);
+    if(!Number.isFinite(v)) return '';
+    if(!attenuation() && v<scale().min) return '';
+    return `${volumeLabel()} = ${v.toPrecision(3)}`;
+  }catch(_e){ return ''; }
+}
+// T min / T max: a typed end, or null (the smallest / largest T of the
+// slice); a new slice starts from the data again.
+const tLimit={min:null,max:null};
+function tDataRange(){
+  let lo=Infinity, hi=-Infinity;
+  for(const v of state.volume?.I||[]) if(Number.isFinite(v)){ if(v<lo) lo=v; if(v>hi) hi=v; }
+  return hi>=lo ? [lo,hi] : [0,1];
+}
+function tScale(){
+  const [lo,hi]=tDataRange();
+  const min=tLimit.min ?? lo, max0=tLimit.max ?? hi;
+  const max=max0>min ? max0 : min+Math.max(1e-6,Math.abs(min)*1e-6);
+  showTRange(min,max);
+  // all: every value is drawn (no threshold, as for I).
+  return {min,max,log:false,all:true,c:v=>v,c0:min,c1:max};
+}
+function showTRange(min,max){
+  for(const [id,v] of [['attColorMinEntry',min],['attColorMaxEntry',max]]){
+    const el=$(id); if(el && document.activeElement!==el) el.value=String(Number(v.toPrecision(3)));
+  }
+}
 
 // Colour scale of the overlay: I min (threshold, >= 0.01) … I max (<= 1),
 // linear or log10.
@@ -64,16 +109,26 @@ function scale(){
   const c=v=>log ? Math.log10(v) : v;
   return {min,max,log,c,c0:c(min),c1:c(max)};
 }
+// Labelled ticks with the minimum and maximum included, as the F_N / F_M
+// colorbars (five, evenly spaced; log: 1, 2 and 5 times the powers of ten
+// inside the range, and the two ends).
+const tickLabel=v=>String(Number(v.toPrecision(3)));
 function colorbar(title,bar,s){
   const base={title:{text:title,side:'right',font:{size:PLOT_FONTS.axis}},tickfont:{size:PLOT_FONTS.tick},
     thickness:16,len:bar.len,x:1.01,xanchor:'left',y:bar.y};
-  if(!s.log) return base;
-  // Ticks at 1, 2 and 5 times the powers of ten inside the range.
-  const vals=[];
-  for(let n=Math.floor(s.c0)-1;n<=Math.ceil(s.c1);n++) for(const m of [1,2,5]){
-    const c=Math.log10(m)+n; if(c>=s.c0-1e-9 && c<=s.c1+1e-9) vals.push(c);
+  if(!s.log){
+    const vals=Array.from({length:5},(_,i)=>s.c0+(s.c1-s.c0)*i/4);
+    return {...base,tickmode:'array',tickvals:vals,ticktext:vals.map(tickLabel)};
   }
-  return {...base,tickmode:'array',tickvals:vals,ticktext:vals.map(c=>String(Number((10**c).toPrecision(2))))};
+  // Inner ticks too close to an end (under 8 % of the bar) are left out so
+  // that the labels do not overlap.
+  const span=s.c1-s.c0||1, vals=[s.c0];
+  for(let n=Math.floor(s.c0)-1;n<=Math.ceil(s.c1);n++) for(const m of [1,2,5]){
+    const c=Math.log10(m)+n;
+    if(c>s.c0+0.08*span && c<s.c1-0.08*span) vals.push(c);
+  }
+  vals.push(s.c1);
+  return {...base,tickmode:'array',tickvals:vals,ticktext:vals.map(c=>tickLabel(10**c))};
 }
 // The trace that carries the colorbar (Plotly drops the colorbar of an
 // empty trace: one unplotted point).
@@ -121,7 +176,7 @@ export function overlayDrawnFor(cache){
 const LATTICE_IDS=['a','b','c','alpha','beta','gamma'], PLANE_IDS=['Uh','Uk','Ul','Vh','Vk','Vl'];
 const snapshot=()=>[...LATTICE_IDS,...PLANE_IDS].map(id=>Number($(id)?.value));
 function stillValid(){
-  if(state.kind!=='conv2d' || !state.expected) return true;
+  if(!isVolume() || !state.expected) return true;
   const now=snapshot();
   const same=now.every((v,i)=>Number.isFinite(v) && v.toFixed(3)===state.expected[i].toFixed(3));
   if(same) return true;
@@ -159,19 +214,48 @@ function bracket(axis,x){
   const t=axis[hi]>axis[lo] ? (x-axis[lo])/(axis[hi]-axis[lo]) : 0;
   return {lo,hi,t:Math.max(0,Math.min(1,t))};
 }
-// Convolved intensity / max at (a, b) and the energy index range of the
-// volume (bilinear in a, b; linear in E when e is a fraction index).
+// Value / max (intensity) or T at (a, b) and the energy index ei (linear in
+// E when et > 0): trilinear over the corners that have a value, their
+// weights renormalised, so the colour reaches the edge of the points with a
+// value instead of stopping one cell short (NaN when no corner has one).
 function volumeAt(a,b,ei,et=0){
   const V=state.volume, nA=V.A.length, nE=V.E.length;
   const ba=bracket(V.A,a), bb=bracket(V.B,b);
   if(!ba || !bb) return NaN;
-  const val=(ia,ib,ie)=>V.I[(ib*nA+ia)*nE+ie];
-  const plane=ie=>{
-    const v00=val(ba.lo,bb.lo,ie), v10=val(ba.hi,bb.lo,ie), v01=val(ba.lo,bb.hi,ie), v11=val(ba.hi,bb.hi,ie);
-    return (1-ba.t)*(1-bb.t)*v00+ba.t*(1-bb.t)*v10+(1-ba.t)*bb.t*v01+ba.t*bb.t*v11;
-  };
-  const v=et>0 ? (1-et)*plane(ei)+et*plane(Math.min(ei+1,nE-1)) : plane(ei);
-  return v/state.iMax;
+  const e1=Math.min(ei+1,nE-1);
+  let sum=0, w=0;
+  for(const [ia,wa] of [[ba.lo,1-ba.t],[ba.hi,ba.t]]) for(const [ib,wb] of [[bb.lo,1-bb.t],[bb.hi,bb.t]])
+    for(const [ie,we] of [[ei,1-et],[e1,et]]){
+      const ww=wa*wb*we; if(!(ww>0)) continue;
+      const v=V.I[(ib*nA+ia)*nE+ie];
+      if(Number.isFinite(v)){ sum+=ww*v; w+=ww; }
+    }
+  return w>1e-9 ? sum/w/state.iMax : NaN;
+}
+// Inside the Accessible Q region (one or more polygons, parted by null or
+// non-finite points) for every point of the grid xs × ys (row-major, y
+// outer): the crossings of each row with the edges, filled even-odd.
+// (Also used for the hover grid of the Constant E map.)
+export function insideGrid(region,xs,ys){
+  const loops=[]; let cur=[];
+  for(const p of region||[]){
+    if(!p || !Number.isFinite(Number(p[0])) || !Number.isFinite(Number(p[1]))){ if(cur.length>2) loops.push(cur); cur=[]; continue; }
+    cur.push([Number(p[0]),Number(p[1])]);
+  }
+  if(cur.length>2) loops.push(cur);
+  const nx=xs.length, out=new Uint8Array(nx*ys.length);
+  ys.forEach((y,j)=>{
+    const cross=[];
+    for(const poly of loops) for(let a=0,b=poly.length-1;a<poly.length;b=a++){
+      const [xa,ya]=poly[a], [xb,yb]=poly[b];
+      if((ya>y)!==(yb>y)) cross.push(xa+(y-ya)*(xb-xa)/(yb-ya));
+    }
+    cross.sort((p,q)=>p-q);
+    for(let k=0;k+1<cross.length;k+=2){
+      for(let i=0;i<nx;i++) if(xs[i]>=cross[k] && xs[i]<cross[k+1]) out[j*nx+i]=1;
+    }
+  });
+  return out;
 }
 
 // -------------------------------------------------------- Constant E map --
@@ -241,55 +325,69 @@ function dispersionContourPieces(cache,hw,Q){
   return pieces;
 }
 // The 2D slice at ħω (linear between its energies) as a colour map on a
-// rectangular (x, y) grid over the slice.
+// fine rectangular (x, y) grid over the part of the slice in the Accessible
+// Q region, interpolated: only accessible points are coloured; accessible
+// points without a value (outside the slice, or below I min) keep the yellow
+// of Accessible Q.
 // Nothing to colour (ħω outside the slice, or every point below I min):
 // the colorbar alone, so that it stays while ħω moves.
-function convolutionHeatmap(cache,hw,s,bar){
-  const V=state.volume, basis=planeBasis(cache);
-  const barOnly=()=>[colorbarTrace('I / max',bar,s)];
+function convolutionHeatmap(cache,hw,s,bar,region){
+  const V=state.volume, basis=planeBasis(cache), label=volumeLabel();
+  const barOnly=()=>[colorbarTrace(label,bar,s)];
   if(!(Math.abs(basis.det)>1e-12)) return barOnly();
   const be=bracket(V.E,hw);
   if(!be) return barOnly();
   const corners=[[V.A[0],V.B[0]],[V.A.at(-1),V.B[0]],[V.A[0],V.B.at(-1)],[V.A.at(-1),V.B.at(-1)]].map(([a,b])=>basis.xy(a,b));
-  const x0=Math.min(...corners.map(p=>p[0])), x1=Math.max(...corners.map(p=>p[0]));
-  const y0=Math.min(...corners.map(p=>p[1])), y1=Math.max(...corners.map(p=>p[1]));
-  const n=Math.min(301,Math.max(81,2*Math.max(V.A.length,V.B.length)));
-  const xs=Array.from({length:n},(_,i)=>x0+(x1-x0)*i/(n-1)), ys=Array.from({length:n},(_,j)=>y0+(y1-y0)*j/(n-1));
-  const rel=[], z=[];
-  for(const y of ys){
-    const rr=[], zr=[];
-    for(const x of xs){
+  // The box of the slice, cut to the box of the region.
+  const pts=(region||[]).filter(p=>p && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])));
+  if(pts.length<3) return barOnly();
+  const x0=Math.max(Math.min(...corners.map(p=>p[0])),Math.min(...pts.map(p=>Number(p[0]))));
+  const x1=Math.min(Math.max(...corners.map(p=>p[0])),Math.max(...pts.map(p=>Number(p[0]))));
+  const y0=Math.max(Math.min(...corners.map(p=>p[1])),Math.min(...pts.map(p=>Number(p[1]))));
+  const y1=Math.min(Math.max(...corners.map(p=>p[1])),Math.max(...pts.map(p=>Number(p[1]))));
+  if(!(x1>x0 && y1>y0)) return barOnly();
+  // Square cells of 1/300 of the larger side of that box.
+  const d=Math.max(x1-x0,y1-y0)/300;
+  const nx=Math.max(2,Math.ceil((x1-x0)/d)+1), ny=Math.max(2,Math.ceil((y1-y0)/d)+1);
+  const xs=Array.from({length:nx},(_,i)=>x0+(x1-x0)*i/(nx-1)), ys=Array.from({length:ny},(_,j)=>y0+(y1-y0)*j/(ny-1));
+  const inside=insideGrid(region,xs,ys);
+  const z=[];
+  ys.forEach((y,j)=>{
+    const zr=[];
+    xs.forEach((x,i)=>{
+      if(!inside[j*nx+i]){ zr.push(null); return; }
       const [a,b]=basis.uv(x,y);
       const v=volumeAt(a,b,be.lo,be.t);
-      const shown=Number.isFinite(v) && v>=s.min;
-      rr.push(Number.isFinite(v) ? v : null);
-      zr.push(shown ? s.c(Math.min(v,s.max)) : null);
-    }
-    rel.push(rr); z.push(zr);
-  }
+      zr.push(Number.isFinite(v) && (s.all || v>=s.min) ? s.c(Math.min(v,s.max)) : null);
+    });
+    z.push(zr);
+  });
   if(!hasValue(z)) return barOnly();
-  return [{type:'heatmap',x:xs,y:ys,z,customdata:rel,zauto:false,zmin:s.c0,zmax:s.c1,colorscale:'Viridis',
-    showscale:true,colorbar:colorbar('I / max',bar,s),hoverongaps:false,meta:'dispersion-map',
-    hovertemplate:'I / max = %{customdata:.3g}<extra></extra>',showlegend:false}];
+  return [{type:'heatmap',x:xs,y:ys,z,zauto:false,zmin:s.c0,zmax:s.c1,colorscale:'Viridis',
+    showscale:true,colorbar:colorbar(label,bar,s),hoverongaps:false,meta:'dispersion-map',
+    hoverinfo:'skip',showlegend:false}];
 }
-// Traces for the Constant E map at ħω (inserted above Accessible Q).
-export function constantEOverlayTraces(cache,hw,Q,bar){
+// Traces for the Constant E map at ħω (inserted above Accessible Q);
+// region: the Accessible Q polygon of this ħω (the colour map is cut to it).
+export function constantEOverlayTraces(cache,hw,Q,bar,region){
   if(!overlayDrawnFor(cache)) return [];
-  const s=scale();
+  const s=attenuation() ? tScale() : scale();
   try{
     if(state.kind==='dispersion'){
       const pieces=dispersionContourPieces(cache,hw,Q);
       return [...colouredLineTraces(pieces,s,'S / max'),colorbarTrace('S / max',bar,s)];
     }
-    return convolutionHeatmap(cache,hw,s,bar);
+    return convolutionHeatmap(cache,hw,s,bar,region);
   }catch(err){ console.warn('Dispersion overlay:',err); return []; }
 }
 
 // ----------------------------------------------------- Q vector–E map --
-// samples: [{x, hkl}] along the path; energies: the ħω axis of the map.
-export function vectorOverlayTraces(cache,samples,bar){
+// samples: [{x, hkl}] along the path; accessible: the Accessible Q–E grid
+// of the map (rows: cache.hwList, columns: samples; 1 = accessible).  A 2D
+// slice is drawn on that grid, interpolated in ħω, and only where it is 1.
+export function vectorOverlayTraces(cache,samples,bar,accessible=null){
   if(!overlayDrawnFor(cache)) return [];
-  const s=scale();
+  const s=attenuation() ? tScale() : scale(), label=volumeLabel();
   try{
     if(state.kind==='dispersion'){
       const nB=state.nBranch, pieces=[];
@@ -305,21 +403,21 @@ export function vectorOverlayTraces(cache,samples,bar){
     }
     const V=state.volume, coef=planeCoefficients(V.U,V.V);
     const ab=samples.map(p=>{ const c=coef(p.hkl); return c.off<1e-3 ? c : null; });
-    const rel=[], z=[];
-    for(let e=0;e<V.E.length;e++){
-      const rr=[], zr=[];
-      for(const c of ab){
-        const v=c ? volumeAt(c.a,c.b,e) : NaN;
-        rr.push(Number.isFinite(v) ? v : null);
-        zr.push(Number.isFinite(v) && v>=s.min ? s.c(Math.min(v,s.max)) : null);
-      }
-      rel.push(rr); z.push(zr);
-    }
+    const hwList=Array.from(cache.hwList||[]), z=[];
+    hwList.forEach((hw,row)=>{
+      const be=bracket(V.E,hw), zr=[];
+      ab.forEach((c,col)=>{
+        const ok=!!be && !!c && (!accessible || accessible[row]?.[col]===1);
+        const v=ok ? volumeAt(c.a,c.b,be.lo,be.t) : NaN;
+        zr.push(Number.isFinite(v) && (s.all || v>=s.min) ? s.c(Math.min(v,s.max)) : null);
+      });
+      z.push(zr);
+    });
     // (Nothing to colour along the path: the colorbar alone.)
-    if(!hasValue(z)) return [colorbarTrace('I / max',bar,s)];
-    return [{type:'heatmap',x:samples.map(p=>p.x),y:Array.from(V.E),z,customdata:rel,zauto:false,zmin:s.c0,zmax:s.c1,
-      colorscale:'Viridis',showscale:true,colorbar:colorbar('I / max',bar,s),hoverongaps:false,meta:'dispersion-map',
-      hovertemplate:'I / max = %{customdata:.3g}<extra></extra>',showlegend:false}];
+    if(!hasValue(z)) return [colorbarTrace(label,bar,s)];
+    return [{type:'heatmap',x:samples.map(p=>p.x),y:hwList,z,zauto:false,zmin:s.c0,zmax:s.c1,
+      colorscale:'Viridis',showscale:true,colorbar:colorbar(label,bar,s),hoverongaps:false,meta:'dispersion-map',
+      hoverinfo:'skip',showlegend:false}];
   }catch(err){ console.warn('Dispersion overlay:',err); return []; }
 }
 
@@ -336,6 +434,18 @@ async function loadFile(file){
   const head=String(text).split(/\r?\n/).find(l=>l.trim())||'';
   try{
     if(/^\s*#\s*PLANE-TAS convolution:\s*1D/i.test(head)) throw new Error('A 1D cut cannot be shown on the Q-E maps; save a 2D slice.');
+    if(/^\s*#\s*PLANE-TAS transmission/i.test(head)){
+      if(!deps.parseAttenuation2DText) throw new Error('2D slices of Absorption cannot be read here.');
+      const v=deps.parseAttenuation2DText(text);
+      if(!v.volume.I.some(Number.isFinite)) throw new Error('The slice has no transmission.');
+      Object.assign(state,{kind:'atten2d',name:file.name,interp:null,nBranch:0,iMax:1,gridCache:null,
+        volume:v.volume,expected:snapshot()});
+      tLimit.min=null; tLimit.max=null;
+      showName();
+      message(v.hasSettings ? `Loaded with its settings.${v.notes.length?' '+v.notes.join(' '):''}` : 'No settings in the file: drawn with the current lattice and scattering plane.');
+      deps.rerender();
+      return;
+    }
     if(/^\s*#\s*PLANE-TAS convolution:\s*2D/i.test(head)){
       if(!deps.parse2DText) throw new Error('2D slices cannot be read here.');
       const v=deps.parse2DText(text);
@@ -364,10 +474,11 @@ async function loadFile(file){
   deps.rerender();
 }
 
-// Set on Q-E (Convolution › 2D slice): the 2D slice shown there, copied.
-// It must belong to the present lattice and scattering plane (those of its
-// settings, else the present ones are assumed).
-export function setOverlayVolume({name,volume,settings}){
+// Set on Q-E (Convolution or Correction › 2D slice): the 2D slice shown
+// there, copied.  It must belong to the present lattice and scattering plane
+// (those of its settings, else the present ones are assumed).
+// kind: 'conv2d' (intensity) or 'atten2d' (transmission).
+export function setOverlayVolume({kind='conv2d',name,volume,settings}){
   if(!volume?.A?.length || !volume?.B?.length || !volume?.E?.length) return false;
   const inst=settings?.instrument||{};
   const ids=[...LATTICE_IDS,...PLANE_IDS];
@@ -377,11 +488,14 @@ export function setOverlayVolume({name,volume,settings}){
     message('Not set: calculated with another lattice or plane.','warn');
     return false;
   }
+  const atten=kind==='atten2d';
   let iMax=0; for(const x of volume.I) if(Number.isFinite(x) && x>iMax) iMax=x;
-  if(!(iMax>0)){ message('Not set: the slice has no intensity.','warn'); return false; }
-  Object.assign(state,{kind:'conv2d',name:name||'2D slice (Convolution)',interp:null,nBranch:0,iMax,gridCache:null,
-    volume:{A:volume.A,B:volume.B,E:volume.E,I:volume.I,U:volume.U,V:volume.V},expected:now});
-  showName(); message('Set from Convolution.');
+  if(!(iMax>0)){ message(`Not set: the slice has no ${atten ? 'transmission' : 'intensity'}.`,'warn'); return false; }
+  Object.assign(state,{kind:atten ? 'atten2d' : 'conv2d',name:name||`2D slice (${atten ? 'Absorption' : 'Convolution'})`,interp:null,nBranch:0,
+    iMax:atten ? 1 : iMax,gridCache:null,
+    volume:{A:volume.A,B:volume.B,E:volume.E,I:Float64Array.from(volume.I),U:volume.U,V:volume.V},expected:now});
+  if(atten){ tLimit.min=null; tLimit.max=null; }
+  showName(); message(`Set from ${atten ? 'Absorption' : 'Convolution'}.`);
   deps.rerender();
   return true;
 }
@@ -418,6 +532,16 @@ export function initDispersionOverlay(d){
     applyWhileTyping(field,()=>{ if(state.kind) deps.rerender(); },{valid:usable});
   }
   $('dispColorLog')?.addEventListener('change',()=>{ if(state.kind) deps.rerender(); });
+  // T min / T max: a value typed sets that end; empty is the data again.
+  for(const end of ['min','max']){
+    const el=$(end==='min' ? 'attColorMinEntry' : 'attColorMaxEntry'); if(!el) continue;
+    const apply=()=>{ const v=Number.parseFloat(el.value); tLimit[end]=el.value.trim()==='' || !Number.isFinite(v) ? null : v; if(attenuation()) deps.rerender(); };
+    el.addEventListener('focus',()=>el.select());
+    el.addEventListener('change',apply);
+    el.addEventListener('keydown',ev=>{ if(ev.key==='Enter'){ ev.preventDefault(); apply(); el.blur(); } });
+    el.addEventListener('blur',()=>{ if(el.value.trim()==='' && attenuation()) deps.rerender(); });
+    applyWhileTyping(el,apply,{allowEmpty:true});
+  }
   showName();
   updateDispersionSection(null);
 }

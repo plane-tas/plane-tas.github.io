@@ -2,7 +2,7 @@ import {qeMapTitle, qeTitleLayout} from './qe-plot-title.js';
 import {PLOT_FONTS} from '../core/plot-fonts.js';
 import {braggPeakScale} from './bragg-intensity.js';
 import {magneticSymbol} from './magnetic-symbols.js';
-import {overlayDrawnFor, qeColorbarSlots, vectorOverlayTraces} from './qe-dispersion-overlay.js';
+import {overlayDrawnFor, overlayValueText, qeColorbarSlots, vectorOverlayTraces} from './qe-dispersion-overlay.js';
 import {bindOncePerRegistry, installDoubleClickReset} from '../core/plot-events.js';
 // Q-vector map: oblique RLU grid, point-in-polygon tests and renderQEVectorMap.
 // Extracted from app.js without changing calculation/display behavior; dependencies are injected by app.js.
@@ -265,7 +265,7 @@ function addPathBraggTraces(cache,traces,paths,xScale){
   const colorbar=(title,bar,min,max)=>({title:{text:title,side:'right',font:{size:PLOT_FONTS.axis}},tickfont:{size:PLOT_FONTS.tick},
     thickness:16,len:bar.len,x:1.01,xanchor:'left',y:bar.y,...singleColorbarTicks(min,max)});
   const sizes={nuclear:12,magnetic:7,star:9};
-  // |Q|, S1 and S2 (and χ, φ for 4-circle) of each peak at ħω = 0, with the
+  // Q, S1 and S2 (and χ, φ for 4-circle) of each peak at ħω = 0, with the
   // same calibration and sign conventions as the Constant E map hover.
   const peakAngles=typeof singleMapBraggHoverAngles==='function' ? singleMapBraggHoverAngles(cache,0) : ()=>'';
   const legendTraces=[], dataTraces=[];
@@ -555,13 +555,27 @@ function renderQEVectorMap(cache){
           if(inFixed) labels.push('dark angle: fixed');
           status=`<br>${labels.join(', ')}`;
         }
-        hrow.push(`HKL = (${hkl.map(v=>v.toFixed(3)).join(', ')})<br>ħω = ${cache.hwList[i].toFixed(2)} meV${status}`);
+        hrow.push({head:`HKL = (${hkl.map(v=>v.toFixed(3)).join(', ')})`,hw:`<br>ħω = ${cache.hwList[i].toFixed(2)} meV`,status,hkl,geometric});
       }
       z.push(row); darkKiZ.push(kiRow); darkKfZ.push(kfRow); darkFixedZ.push(fixedRow); hover.push(hrow);
     }
+    // Hover inside Accessible Q–E: also Q and the motor angles (as for a
+    // peak) and the value of a Sample › Dispersion/Attenuation slice.  The
+    // angles take longer than the map: the map is drawn with HKL and ħω
+    // (and the dark angles), and the full text follows just after.
+    const hoverText=full=>hover.map((r,i)=>{
+      const anglesText=full ? singleMapBraggHoverAngles(cache,cache.hwList[i]) : null;
+      return r.map(c=>{
+        if(!(full && c.geometric)) return `${c.head}${c.hw}${c.status}`;
+        // HKL, Q, ħω, angles, value (Q belongs with HKL).
+        const m=String(anglesText({label:'HKL',hkl:c.hkl})||'').match(/^(Q = [^<]*)<br>([\s\S]*)$/);
+        const lines=[m ? m[1] : '',c.hw.replace(/^<br>/,''),m ? m[2] : anglesText({label:'HKL',hkl:c.hkl}),overlayValueText(cache,c.hkl,cache.hwList[i])];
+        return `${c.head}${lines.filter(Boolean).map(t=>`<br>${t}`).join('')}${c.status}`;
+      });
+    });
     const traces=[{
       type:'heatmap',x:xVals,y:cache.hwList,z,
-      zmin:0,zmax:1,showscale:false,hoverinfo:'text',text:hover,
+      zmin:0,zmax:1,showscale:false,hoverinfo:'text',text:hoverText(false),
       // Same colours as the Constant E map (same transparency on white).
       colorscale:[[0,'rgba(255,255,255,0)'],[0.499,'rgba(255,255,255,0)'],[0.5,'rgba(255,215,0,0.20)'],[1,'rgba(255,215,0,0.20)']],
       name:'Accessible Q–E',showlegend:false
@@ -574,7 +588,7 @@ function renderQEVectorMap(cache){
     if(overlayDrawnFor(cache)){
       const {magneticIntensity}=braggPeakScale(cache,true);
       const bars=qeColorbarSlots({nuclear:!!cache.cifStructure,magnetic:magneticIntensity,overlay:true});
-      traces.splice(1,0,...vectorOverlayTraces(cache,samples,bars.overlay));
+      traces.splice(1,0,...vectorOverlayTraces(cache,samples,bars.overlay,z));
     }
     const addDarkOverlay=(mask,name,color,legendrank)=>{
       if(!mask.some(row=>row.some(v=>v===1))) return;
@@ -711,6 +725,12 @@ function renderQEVectorMap(cache){
     },{responsive:true,doubleClick:false,modeBarButtonsToRemove:['toImage']});
     Promise.resolve(renderPromise).then(()=>{
       if(!plot.isConnected || plot.__tasQEVectorRenderToken!==renderToken) return;
+      clearTimeout(plot.__tasHoverTimer);
+      plot.__tasHoverTimer=setTimeout(()=>{
+        if(!plot.isConnected || plot.__tasQEVectorRenderToken!==renderToken) return;
+        const index=(plot.data||[]).findIndex(t=>t.name==='Accessible Q–E');
+        if(index>=0) Plotly.restyle(plot,{text:[hoverText(true)]},[index])?.catch?.(()=>{});
+      },120);
       installQEVectorDoubleClickReset(plot);
       plot.__tasPathRefreshAxisLabels?.();
       // Force the current path's axes when a vertex is added/removed/edited.

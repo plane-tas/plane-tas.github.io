@@ -18,7 +18,7 @@ import {absorptionGeometry, transmissionAngles, pointTransmission, inferOutOfPla
 import {transmissionNodes} from '../transmission.js';
 import {planSlice, interpolateSlice, energiesAt, muAtEnergy, nodeAngles} from '../correction-core.js';
 import {qeMapTitle} from '../../qe/qe-plot-title.js';
-import {fileBaseFromEntry} from '../../core/csv-name.js';
+import {fileBaseFromEntry, syncCsvNameTemplate, sampleFileBase} from '../../core/csv-name.js';
 import {downloadBlob, downloadText} from '../../core/download.js';
 import {bindOncePerRegistry} from '../../core/plot-events.js';
 import {parseNumericValue} from '../../app/dom-utils.js';
@@ -26,6 +26,7 @@ import {applyWhileTyping} from '../../core/live-entry.js';
 import {fmt as fmtC} from '../../convolution/convolution-legend.js';
 import {instrumentSettings} from '../../convolution/instrument-settings.js';
 import {fitPaneHeight} from '../../convolution/fit-pane-height.js';
+import {setOverlayVolume} from '../../qe/qe-dispersion-overlay.js';
 
 const LAMBDA=Array.from({length:121},(_,i)=>0.4*Math.pow(50,i/120));   // 0.4–20 Å
 // Limits of the 2D box and the 1D cut, and of the expected time.
@@ -39,6 +40,13 @@ export const CORRECTION_ENABLED=true;
 // installed or when it is hidden).
 let materialSource=null;
 export function correctionAbsorption(){ return materialSource ? materialSource() : null; }
+// Sample › Dispersion/Attenuation reads a 2D slice CSV of Correction with
+// this: {volume:{A,B,E,I,U,V}, notes, hasSettings}.
+let overlayParser=null;
+export function parseCorrection2DText(text){
+  if(!overlayParser) throw new Error('2D slices of Absorption cannot be read here.');
+  return overlayParser(text);
+}
 
 export function installCorrection(ctx){
   const {deps:{$, calcResolution, num, getSelectedCifStructure, attenuationSummary}, fn}=ctx;
@@ -296,7 +304,7 @@ export function installCorrection(ctx){
       state.zlim={min:null,max:null}; state.zInUse=null;
       message('corrMessage2D','Completed');
       setupSliders(); drawMaps();
-      $('corrDownload2D').disabled=false; $('corrSaveFigure2D').disabled=false;
+      $('corrDownload2D').disabled=false; $('corrSaveFigure2D').disabled=false; $('corrSetQE2D').disabled=false;
     }catch(err){
       message('corrMessage2D',err?.message==='Stopped' ? 'Stopped' : (err?.message||String(err)));
     }finally{
@@ -338,14 +346,15 @@ export function installCorrection(ctx){
     vol._obl={toXY,toAB,x0,x1,y0,y1,xs:Array.from({length:nx},(_,i)=>x0+(x1-x0)*i/(nx-1)),ys:Array.from({length:ny},(_,j)=>y0+(y1-y0)*j/(ny-1)),ux,vy};
     return vol._obl;
   }
-  // Transmission is an absolute quantity: the colour scale is 0 to 1 unless
-  // set in the entries; with log the upper end is 1 and the lower end the
-  // smallest positive transmission (not below 10⁻⁶).
+  // Colour scale: the smallest and largest T of the box (shown in the
+  // entries), unless set there; with log the lower end is at most six
+  // decades below the largest.
   function colourRange(I,log){
-    if(!log) return [0,1];
-    let lo=Infinity;
-    for(const v of I){ if(Number.isFinite(v) && v>0 && v<lo) lo=v; }
-    return lo<1 ? [Math.max(lo,1e-6),1] : [0.1,1];
+    let lo=Infinity, hi=-Infinity;
+    for(const v of I){ if(!Number.isFinite(v)) continue; if(log && !(v>0)) continue; if(v<lo) lo=v; if(v>hi) hi=v; }
+    if(!(hi>=lo)) return [0,1];
+    if(log) lo=Math.max(lo,hi*1e-6);
+    return [lo,hi];
   }
   function showZRange(){
     const log=!!$('corrLog2D')?.checked, def=log ? ['1e-4','1'] : ['0','1'];
@@ -433,7 +442,7 @@ export function installCorrection(ctx){
     const vol=state.vol; if(!vol) return;
     const {A,B,E,I,U,V}=vol, nA=A.length, nE=E.length, cfg=vol.base.config, g=vol.base.geom;
     const lines=[
-      `# PLANE-TAS transmission of the sample (Resolution › Correction, 2D slice)`,
+      `# PLANE-TAS transmission of the sample (Resolution › Absorption, 2D slice)`,
       `# material: ${vol.material}; mu = absorption + incoherent; transmission T = (1/V) ∫ exp(−mu_i L_in − mu_f L_out) dV (uniform illumination)`,
       `# ${cfg.energy_mode}, ${cfg.energy_mode==='Ei fixed' ? `Ei = ${cfg.Ei}` : `Ef = ${cfg.Ef}`} meV, sense ${cfg.sign_config}; U = ${vecText(U)}, V = ${vecText(V)}`,
       `# sample: ${g.sample_shape==='box' ? `cuboid W ${g.sample_v*100} × H ${g.sample_height*100} × T ${g.sample_u*100} cm, Mount θ, φ = ${(g.sample_normal_angles||[]).join(', ')} deg` : `cylinder D ${g.sample_diameter*100} × L ${g.sample_height*100} cm, Mount θ, φ = ${(g.sample_axis_angles||[]).join(', ')} deg`}`,
@@ -445,7 +454,7 @@ export function installCorrection(ctx){
       const h=U.map((x,i)=>A[a]*x+B[b]*V[i]);
       for(let e=0;e<nE;e++){ const v=I[(b*nA+a)*nE+e]; lines.push([...h.map(x=>fix(x,6)),fix(E[e],6),Number.isFinite(v) ? v.toPrecision(6) : ''].join(',')); }
     }
-    downloadText(lines.join('\n')+'\n',`${fileBaseFromEntry($('corrCsvName2D'),'transmission_2d')}.csv`,'text/csv;charset=utf-8');
+    downloadText(lines.join('\n')+'\n',`${fileBaseFromEntry($('corrCsvName2D'),autoName('2d'))}.csv`,'text/csv;charset=utf-8');
   }
   async function saveFigure(ids,nameId,auto){
     if(!plotly()) return;
@@ -544,20 +553,20 @@ export function installCorrection(ctx){
     const S=state.line; if(!S) return;
     const cfg=S.base.config;
     const lines=[
-      `# PLANE-TAS transmission of the sample (Resolution › Correction, 1D cut)`,
+      `# PLANE-TAS transmission of the sample (Resolution › Absorption, 1D cut)`,
       `# material: ${S.material}; mu = absorption + incoherent (1/cm); transmission T = (1/V) ∫ exp(−mu_i L_in − mu_f L_out) dV (uniform illumination)`,
       `# ${cfg.energy_mode}, sense ${cfg.sign_config}; blank: not reachable`,
       ...settingsLines(S.settings),
       'H,K,L,hw_meV,Ei_meV,Ef_meV,two_theta_deg,mu_i_per_cm,mu_f_per_cm,transmission'
     ];
     for(const r of S.rows) lines.push([r.h,r.k,r.l,r.hw,r.Ei,r.Ef,r.tt,r.muI,r.muF].map(v=>Number.isFinite(v) ? fix(v,6) : '').concat(Number.isFinite(r.A) ? r.A.toPrecision(6) : '').join(','));
-    downloadText(lines.join('\n')+'\n',`${fileBaseFromEntry($('corrCsvName1D'),'transmission_1d')}.csv`,'text/csv;charset=utf-8');
+    downloadText(lines.join('\n')+'\n',`${fileBaseFromEntry($('corrCsvName1D'),autoName('1d'))}.csv`,'text/csv;charset=utf-8');
   }
 
   // ------------------------------------------------------------ Load CSV --
   // A file of Save CSV carries every setting of its calculation: the
   // instrument (as in Convolution: "# settings: id=value; …") and the box
-  // or cut ("# correction: …").  Load CSV puts them back and shows the result.
+  // or cut ("# absorption: …"; "# correction: …" in older files).  Load CSV puts them back and shows the result.
   const BOX_IDS={'2D':['corrUmin','corrUmax','corrUbin','corrVmin','corrVmax','corrVbin','corrEmin','corrEmax','corrEbin'],
     '1D':['corrH0','corrK0','corrL0','corrE0','corrH1','corrK1','corrL1','corrE1','corrPoints1D']};
   const snapshot=dim=>({instrument:instrumentSettings()?.snapshot()?.instrument||null,
@@ -568,11 +577,11 @@ export function installCorrection(ctx){
     const out=[];
     const inst=set.instrument && instrumentSettings()?.line({instrument:set.instrument},'settings');
     if(inst) out.push(inst);
-    out.push(`# correction: ${Object.entries(set.correction||{}).map(([k,v])=>`${k}=${enc(v)}`).join('; ')}`);
+    out.push(`# absorption: ${Object.entries(set.correction||{}).map(([k,v])=>`${k}=${enc(v)}`).join('; ')}`);
     return out;
   }
   function readCorrectionLine(lines){
-    const l=lines.find(x=>/^#\s*correction:/.test(x)); if(!l) return {};
+    const l=lines.find(x=>/^#\s*(absorption|correction):/.test(x)); if(!l) return {};   // (correction: files saved before the tab was renamed)
     const out={};
     for(const part of l.slice(l.indexOf(':')+1).split(/;\s*/)){
       const i=part.indexOf('='); if(i<1) continue;
@@ -597,7 +606,7 @@ export function installCorrection(ctx){
   const dataRows=text=>text.split(/\r?\n/).filter(l=>l.trim() && !l.trim().startsWith('#') && !/^H,K,L/i.test(l.trim())).map(l=>l.split(',').map(s=>s.trim()));
   function load2D(text,name){
     const lines=text.split(/\r?\n/);
-    if(!/transmission/i.test(lines.find(l=>/^H,K,L/i.test(l.trim()))||'')) throw new Error('Not a Correction 2D slice CSV (H, K, L, hw_meV, transmission).');
+    if(!/transmission/i.test(lines.find(l=>/^H,K,L/i.test(l.trim()))||'')) throw new Error('Not an Absorption 2D slice CSV (H, K, L, hw_meV, transmission).');
     const notes=applyFileSettings(lines,'2D');
     const P=prepare(), nA=P.A.length, nB=P.B.length, nE=P.E.length, rows=dataRows(text);
     if(rows.length!==nA*nB*nE) throw new Error(`The file has ${rows.length} points; its box gives ${nA*nB*nE}.`);
@@ -606,13 +615,38 @@ export function installCorrection(ctx){
     state.vol={A:P.A,B:P.B,E:P.E,I,U:P.U,V:P.V,base:P.base,material:absorptionDescription(),rev:(state.vol?.rev||0)+1,settings:snapshot('2D')};
     state.zlim={min:null,max:null}; state.zInUse=null;
     setupSliders(); drawMaps();
-    $('corrDownload2D').disabled=false; $('corrSaveFigure2D').disabled=false;
+    $('corrDownload2D').disabled=false; $('corrSaveFigure2D').disabled=false; $('corrSetQE2D').disabled=false;
     setLoaded('2D',name);
     message('corrMessage2D',notes.length ? notes.join(' ') : 'Loaded');
   }
+  // Sample › Dispersion/Attenuation: a 2D slice CSV read there.  The
+  // settings of the file (instrument, lattice, sample) are put in, as Load
+  // CSV does; the box here is not changed (the grid comes from the file).
+  overlayParser=text=>{
+    const lines=text.split(/\r?\n/), head=lines.find(l=>/^H,K,L/i.test(l.trim()))||'';
+    if(/two_theta_deg/i.test(head)) throw new Error('A 1D cut cannot be shown on the Q-E maps; save a 2D slice.');
+    if(!/transmission/i.test(head)) throw new Error('Not an Absorption 2D slice CSV (H, K, L, hw_meV, transmission).');
+    const set=instrumentSettings()?.read(lines,/^#\s*settings:/);
+    const notes=set ? (instrumentSettings()?.apply(set)||[]) : [];
+    const bx=readCorrectionLine(lines), g=k=>bx[k]===undefined || String(bx[k]).trim()==='' ? NaN : Number(bx[k]);
+    const A=gridOf(g('corrUmin'),g('corrUmax'),g('corrUbin'),MAX_AB), B=gridOf(g('corrVmin'),g('corrVmax'),g('corrVbin'),MAX_AB), E=gridOf(g('corrEmin'),g('corrEmax'),g('corrEbin'),MAX_E);
+    if(!Array.isArray(A) || !Array.isArray(B) || !Array.isArray(E)) throw new Error('The file has no valid box (# absorption: line).');
+    const rows=dataRows(text), n=A.length*B.length*E.length;
+    if(rows.length!==n) throw new Error(`The file has ${rows.length} points; its box gives ${n}.`);
+    const I=new Float64Array(n);
+    rows.forEach((r,k)=>{ const v=r[4]==='' || r[4]===undefined ? NaN : Number(r[4]); I[k]=Number.isFinite(v) ? v : NaN; });
+    const U=['Uh','Uk','Ul'].map(id=>Number($(id)?.value)), V=['Vh','Vk','Vl'].map(id=>Number($(id)?.value));
+    return {volume:{A,B,E,I,U,V},notes,hasSettings:!!set};
+  };
+  // Set on Q-E: the 2D slice shown here (calculated or loaded), copied.
+  $('corrSetQE2D')?.addEventListener('click',()=>{
+    const vol=state.vol; if(!vol) return;
+    const name=String($('corrLoad2DName')?.value||'').trim()||'2D slice (Absorption)';
+    setOverlayVolume({kind:'atten2d',name,volume:vol,settings:vol.settings});
+  });
   function load1D(text,name){
     const lines=text.split(/\r?\n/);
-    if(!/two_theta_deg.*transmission/i.test(lines.find(l=>/^H,K,L/i.test(l.trim()))||'')) throw new Error('Not a Correction 1D cut CSV (H, K, L, hw_meV, …, transmission).');
+    if(!/two_theta_deg.*transmission/i.test(lines.find(l=>/^H,K,L/i.test(l.trim()))||'')) throw new Error('Not an Absorption 1D cut CSV (H, K, L, hw_meV, …, transmission).');
     const notes=applyFileSettings(lines,'1D');
     const L=line(); if(L.error) throw new Error(L.error);
     const num=v=>v==='' || v===undefined ? NaN : Number(v);
@@ -634,7 +668,7 @@ export function installCorrection(ctx){
     });
     // Unset: the loaded result is removed (the settings it put in stay).
     $(`corrLoad${dim}Clear`)?.addEventListener('click',()=>{
-      if(dim==='2D'){ state.vol=null; for(const id of ['corrMapEU','corrMapEV','corrMapUV']) if($(id) && plotly()) Plotly.purge($(id)); $('corrDownload2D').disabled=true; $('corrSaveFigure2D').disabled=true; }
+      if(dim==='2D'){ state.vol=null; for(const id of ['corrMapEU','corrMapEV','corrMapUV']) if($(id) && plotly()) Plotly.purge($(id)); $('corrDownload2D').disabled=true; $('corrSaveFigure2D').disabled=true; $('corrSetQE2D').disabled=true; }
       else{ state.line=null; if($('corrPlot1D') && plotly()) Plotly.purge($('corrPlot1D')); $('corrDownload1D').disabled=true; $('corrSaveFigure1D').disabled=true; }
       setLoaded(dim,''); message(`corrMessage${dim}`,'');
     });
@@ -665,8 +699,8 @@ export function installCorrection(ctx){
   $('corrCalculate1D')?.addEventListener('click',calculate1D);
   $('corrDownload2D')?.addEventListener('click',download2D);
   $('corrDownload1D')?.addEventListener('click',download1D);
-  $('corrSaveFigure2D')?.addEventListener('click',()=>saveFigure(['corrMapEU','corrMapEV','corrMapUV'],'corrCsvName2D','transmission_2d'));
-  $('corrSaveFigure1D')?.addEventListener('click',()=>saveFigure(['corrPlot1D'],'corrCsvName1D','transmission_1d'));
+  $('corrSaveFigure2D')?.addEventListener('click',()=>saveFigure(['corrMapEU','corrMapEV','corrMapUV'],'corrCsvName2D',autoName('2d')));
+  $('corrSaveFigure1D')?.addEventListener('click',()=>saveFigure(['corrPlot1D'],'corrCsvName1D',autoName('1d')));
   $('corrLog2D')?.addEventListener('change',()=>{ state.zInUse=null; showZRange(); drawMaps(); });
   for(const id of ['corrLineU','corrLineV','corrLineE']) $(id)?.addEventListener('change',drawMaps);
   $('corrLog1D')?.addEventListener('change',draw1D);
@@ -711,12 +745,24 @@ export function installCorrection(ctx){
     if(b2) b2.disabled=!state.busy && !ok;
     if(b1) b1.disabled=!state.busy1D && !ok;
   }
-  function refresh(){ heads(); calcButtons(); scheduleEstimate(); }
+  // Automatic names for Save CSV / Save figure: the sample (the CIF/mCIF
+  // without its extension, or the formula) + _absorption_2d / _1d, as
+  // <sample>_attenuation in Toolbox; put into the entries as editable text.
+  function autoName(dim){
+    const sample=$('corrSource')?.value==='cif' ? sampleFileBase('')
+      : String($('corrFormula')?.value??'').trim().replace(/[^\w.+-]+/g,'_').replace(/^_+|_+$/g,'');
+    return `${sample ? sample+'_' : ''}absorption_${dim}`;
+  }
+  function syncNames(){
+    syncCsvNameTemplate($('corrCsvName2D'),autoName('2d'));
+    syncCsvNameTemplate($('corrCsvName1D'),autoName('1d'));
+  }
+  function refresh(){ heads(); calcButtons(); syncNames(); scheduleEstimate(); }
   function schedule(){ clearTimeout(timer); timer=setTimeout(()=>{ if(visible()) refresh(); },150); }
   document.addEventListener('plane-tas:correction-shown',()=>requestAnimationFrame(()=>{ fitAndResize(); refresh(); }));
-  calcButtons();
+  calcButtons(); syncNames();
   // The CIF/mCIF can arrive without an input event (restored after load):
   // checked again when the pointer comes into the pane.
-  pane()?.addEventListener('pointerenter',calcButtons);
+  pane()?.addEventListener('pointerenter',()=>{ calcButtons(); syncNames(); });
   for(const type of ['input','change']) document.addEventListener(type,e=>{ if(e.target?.closest?.('#resolutionPanel,.sidebar')) schedule(); });
 }

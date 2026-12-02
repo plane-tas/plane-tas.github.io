@@ -374,6 +374,11 @@
 #sfColorbarRange:not(.qe-nuclear-colorbar) .qe-nuclear-entry,
 #sfColorbarRange:not(.qe-magnetic-colorbar) .qe-magnetic-entry,
 #sfColorbarRange:not(.qe-dispersion-colorbar) .qe-dispersion-entry{visibility:hidden}
+/* Transmission (Sample › Dispersion/Attenuation): T min / max in the places
+   of I min / max (log I unused, kept in its place). */
+#sfColorbarRange .qe-attenuation-entry{display:none}
+#sfColorbarRange.qe-attenuation-colorbar .qe-attenuation-entry{display:flex}
+#sfColorbarRange.qe-attenuation-colorbar .qe-dispersion-entry:not(.qe-dispersion-log){display:none}
 #sfColorbarRange .qe-dispersion-log{align-items:center}
 #sfColorbarRange .qe-dispersion-log input{margin:calc(6px * var(--tas-density)) 0}
 /* Narrow: two lines of four. */

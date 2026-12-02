@@ -46,6 +46,7 @@ import {createGeometrySliders} from './geometry/geometry-sliders.js';
 import {createPowderGeometrySliders} from './geometry/powder-sliders.js';
 import {createConvolutionUI} from './convolution/convolution-ui.js';
 import {initDispersionOverlay} from './qe/qe-dispersion-overlay.js';
+import {parseCorrection2DText} from './resolution/ui/correction.js';
 import {installGeometryNumericInputs, installNumericInputGuard} from './app/numeric-inputs.js';
 import {$, checkedValue, clearError, latticeParams, num, parseNumericValue, selectedS1Sign, selectedTasSense, setRadio, setStatus, showError, tasConventionFromLegacyUiSense, userFacingTasMessage} from './app/dom-utils.js';
 import {formatHKL, hklToQ, isAllowedByCentering} from './core/hkl-utils.js';
@@ -961,10 +962,12 @@ const convolutionUI=createConvolutionUI({
   collectResolutionBase:(...args)=>collectResolutionBase(...args)
 });
 convolutionUI.bindConvolutionUI();
-// Sample › Dispersion: a dispersion table or a 2D slice on the Q-E maps.
+// Sample › Dispersion/Attenuation: a dispersion table or a 2D slice
+// (Convolution or Correction) on the Q-E maps.
 initDispersionOverlay({
   parse2DText:convolutionUI.parse2DText,
   applyFileSettings:convolutionUI.applyFileSettings,
+  parseAttenuation2DText:parseCorrection2DText,
   rerender:()=>{ if(singleCache && checkedValue('sampleMode')==='single') renderSingle(singleCache,Number($('hwSlider')?.value)||0); }
 });
 

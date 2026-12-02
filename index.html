@@ -195,10 +195,10 @@
 <div class="propagation-vectors" id="propagationVectors"></div>
 <button class="dynamic-add-wide" id="addPropagationVector" type="button">Add</button>
 <div id="sampleDispersionSection">
-<h3>Dispersion</h3>
+<h3>Dispersion/Attenuation</h3>
 <div class="cif-select-row" id="dispersionSelectRow">
-<button id="dispersionSelectButton" type="button" title="A dispersion table (h, k, l, E1 … En, I1 … In) or a 2D slice saved with Save CSV in Resolution › Convolution, drawn on the Q-E maps">Select file</button>
-<input aria-label="Dispersion file shown on the Q-E maps" class="cif-file-name" id="dispersionFileName" readonly="" type="text" value="No file selected" data-no-persist=""/>
+<button id="dispersionSelectButton" type="button" title="A dispersion table (h, k, l, E1 … En, I1 … In), or a 2D slice saved with Save CSV in Resolution › Convolution or Absorption, drawn on the Q-E maps">Select file</button>
+<input aria-label="Dispersion or attenuation file shown on the Q-E maps" class="cif-file-name" id="dispersionFileName" readonly="" type="text" value="No file selected" data-no-persist=""/>
 <button disabled="" id="dispersionUnsetButton" type="button" title="Stop showing this file on the Q-E maps">Unset</button>
 <input accept=".txt,.dat,.csv" hidden="" id="dispersionFileInput" type="file" data-no-persist=""/>
 </div>
@@ -249,7 +249,7 @@
 </div><div class="qe-plot powder hidden" id="powderPlot"></div>
 <div class="qe-external-legend hidden" id="qePowderLegend" aria-label="Powder Q–E map legend"></div>
 <div class="qe-external-legend" id="qePlotLegend" aria-label="Constant E map legend"></div>
-<div class="qe-colorbar-range qe-scale-row hidden" id="sfColorbarRange" aria-label="Colour scales of the peaks"><label class="qe-nuclear-entry"><span>F<sub>N</sub> min</span><input class="qe-colorbar-value qe-colorbar-value-min" id="sfColorMinEntry" type="number" min="0" max="0.9999" step="any" value="0" aria-label="Edit colorbar minimum"/></label><label class="qe-nuclear-entry"><span>F<sub>N</sub> max</span><input class="qe-colorbar-value qe-colorbar-value-max" id="sfColorMaxEntry" type="number" min="0.0001" max="1" step="any" value="1" aria-label="Edit colorbar maximum"/></label><span class="qe-magnetic-ratio qe-magnetic-entry" id="mfMaxRatio"></span><label class="qe-magnetic-entry"><span>F<sub>M</sub> min</span><input class="qe-colorbar-value qe-colorbar-value-min qe-magnetic-entry" id="mfColorMinEntry" type="number" min="0" max="0.9999" step="any" value="0" aria-label="Edit magnetic colorbar minimum"/></label><label class="qe-magnetic-entry"><span>F<sub>M</sub> max</span><input class="qe-colorbar-value qe-colorbar-value-max qe-magnetic-entry" id="mfColorMaxEntry" type="number" min="0.0001" max="1" step="any" value="1" aria-label="Edit magnetic colorbar maximum"/></label><label class="qe-dispersion-entry"><span>I min</span><input class="qe-colorbar-value qe-colorbar-value-min" id="dispColorMinEntry" type="number" min="0.01" max="0.9999" step="any" value="0.01" aria-label="Dispersion colour scale minimum (weaker is not drawn)" title="Weaker than this (relative to the maximum) is not drawn; at least 0.01"/></label><label class="qe-dispersion-entry"><span>I max</span><input class="qe-colorbar-value qe-colorbar-value-max" id="dispColorMaxEntry" type="number" min="0.0101" max="1" step="any" value="1" aria-label="Dispersion colour scale maximum"/></label><label class="qe-dispersion-entry qe-dispersion-log"><span>log I</span><input id="dispColorLog" type="checkbox" aria-label="Logarithmic dispersion colour scale"/></label></div>
+<div class="qe-colorbar-range qe-scale-row hidden" id="sfColorbarRange" aria-label="Colour scales of the peaks"><label class="qe-nuclear-entry"><span>F<sub>N</sub> min</span><input class="qe-colorbar-value qe-colorbar-value-min" id="sfColorMinEntry" type="number" min="0" max="0.9999" step="any" value="0" aria-label="Edit colorbar minimum"/></label><label class="qe-nuclear-entry"><span>F<sub>N</sub> max</span><input class="qe-colorbar-value qe-colorbar-value-max" id="sfColorMaxEntry" type="number" min="0.0001" max="1" step="any" value="1" aria-label="Edit colorbar maximum"/></label><span class="qe-magnetic-ratio qe-magnetic-entry" id="mfMaxRatio"></span><label class="qe-magnetic-entry"><span>F<sub>M</sub> min</span><input class="qe-colorbar-value qe-colorbar-value-min qe-magnetic-entry" id="mfColorMinEntry" type="number" min="0" max="0.9999" step="any" value="0" aria-label="Edit magnetic colorbar minimum"/></label><label class="qe-magnetic-entry"><span>F<sub>M</sub> max</span><input class="qe-colorbar-value qe-colorbar-value-max qe-magnetic-entry" id="mfColorMaxEntry" type="number" min="0.0001" max="1" step="any" value="1" aria-label="Edit magnetic colorbar maximum"/></label><label class="qe-dispersion-entry"><span>I min</span><input class="qe-colorbar-value qe-colorbar-value-min" id="dispColorMinEntry" type="number" min="0.01" max="0.9999" step="any" value="0.01" aria-label="Dispersion colour scale minimum (weaker is not drawn)" title="Weaker than this (relative to the maximum) is not drawn; at least 0.01"/></label><label class="qe-dispersion-entry"><span>I max</span><input class="qe-colorbar-value qe-colorbar-value-max" id="dispColorMaxEntry" type="number" min="0.0101" max="1" step="any" value="1" aria-label="Dispersion colour scale maximum"/></label><label class="qe-attenuation-entry"><span>T min</span><input class="qe-colorbar-value qe-colorbar-value-min" id="attColorMinEntry" type="number" step="any" data-no-persist="" aria-label="Transmission colour scale minimum" title="Empty: the smallest T of the slice"/></label><label class="qe-attenuation-entry"><span>T max</span><input class="qe-colorbar-value qe-colorbar-value-max" id="attColorMaxEntry" type="number" step="any" data-no-persist="" aria-label="Transmission colour scale maximum" title="Empty: the largest T of the slice"/></label><label class="qe-dispersion-entry qe-dispersion-log"><span>log I</span><input id="dispColorLog" type="checkbox" aria-label="Logarithmic dispersion colour scale"/></label></div>
 <div class="nuclear-label-control" id="qeDisplayControls" aria-label="Constant E map display controls">
   <div class="qe-path-tools" aria-label="Q path selection controls">
     <label class="qe-path-snap-label" for="qePathSnap">Snap 1/<input data-numeric="int" id="qePathSnap" type="text" inputmode="numeric" value="" placeholder="free" data-no-persist="" aria-label="Snap Q path points and the dragged Angle-calculation target to multiples of 1/n of U and V (empty = free)" title="Snap to multiples of 1/n of U and V. Default: 1/6 for hexagonal/trigonal (60° or 120°) lattices, otherwise 1/4. Clear the box (or enter 0) for free positioning."/></label>
@@ -439,7 +439,7 @@
 <div aria-label="Resolution mode" class="geometry-card-tabs resolution-mode-tabs" role="tablist">
 <button aria-controls="resolutionSimulationPane" aria-selected="true" class="geometry-card-tab active" id="resolutionTabSimulation" role="tab" type="button">Simulation</button>
 <button aria-controls="resolutionConvolutionPane" aria-selected="false" class="geometry-card-tab" id="resolutionTabConvolution" role="tab" type="button">Convolution</button>
-<button aria-controls="resolutionCorrectionPane" aria-selected="false" class="geometry-card-tab" id="resolutionTabCorrection" role="tab" type="button">Correction</button>
+<button aria-controls="resolutionCorrectionPane" aria-selected="false" class="geometry-card-tab" id="resolutionTabCorrection" role="tab" type="button">Absorption</button>
 </div>
 <div id="resolutionSimulationPane" role="tabpanel" aria-labelledby="resolutionTabSimulation">
 <section class="calc-card" id="resolutionCalculation">
@@ -487,7 +487,7 @@
 <div class="convolution-box-head">
 <label class="convolution-head-field"><span class="convolution-caption">Approximation</span><select id="convMethod2D" class="convolution-method" aria-label="Resolution approximation of the convolution"><option>Cooper-Nathans</option><option selected>Popovici</option></select></label>
 <span class="convolution-integration"><label class="convolution-head-field"><span class="convolution-caption">Integration</span><select id="convIntegration2D" aria-label="Integration (convolution with the resolution function)"><option value="grid">Grid</option><option value="mc">Monte Carlo</option></select></label><span class="convolution-integration-detail"><label class="convolution-field" id="convGridRange2D" title="Grid spacing over the resolution ellipsoid (within ±1.5 FWHM), in units of its standard deviation σ along the finest axis; at most n³ nodes. The percentages: largest deviation from a converged result, as a percentage of the peak, from a straight dispersion (smaller) to an energy scan through the minimum of a steep gapped mode (larger). Peak positions and integrated intensities are not affected."><span class="convolution-caption">Spacing</span><select id="convGrid2D" aria-label="Grid spacing"><option value="9" selected>σ (9³) 3–25%</option><option value="15">σ/2 (15³) 1–12%</option><option value="21">σ/3 (21³) 0.4–6%</option><option value="29">σ/4 (29³) 0.2–3%</option></select></label><label class="convolution-field" id="convSamples2DField" hidden title="Number of random points per calculation point. The percentages: largest deviation from a converged result, as a percentage of the peak, from a straight dispersion (smaller) to an energy scan through the minimum of a steep gapped mode (larger). Peak positions and integrated intensities are not affected. Monte Carlo noise appears as smooth false bumps."><span class="convolution-caption">Points</span><select id="convSamples2D" aria-label="Random points"><option value="1000" selected>1000 (7–12%)</option><option value="3000">3000 (2–6%)</option><option value="10000">10000 (1–4%)</option><option value="30000">30000 (1–2%)</option></select></label></span></span>
-<label class="convolution-head-field" title="Multiply by the transmission of the sample: material, shape and Mount as in Resolution › Correction and Instrument details"><span class="convolution-caption">Absorption</span><select id="convAbsorption2D" aria-label="Absorption"><option value="off" selected>Off</option><option value="on">On</option></select></label>
+<label class="convolution-head-field" title="Multiply by the transmission of the sample: material, shape and Mount as in Resolution › Absorption and Instrument details"><span class="convolution-caption">Absorption</span><select id="convAbsorption2D" aria-label="Absorption"><option value="off" selected>Off</option><option value="on">On</option></select></label>
 <span class="convolution-estimate" id="convEstimate2D"></span>
 <button id="convCalculate2D" type="button" class="convolution-calc">Calculate</button>
 <span class="convolution-message convolution-status" id="convMessage2D" aria-live="polite"></span>
@@ -497,7 +497,7 @@
 <span class="cif-filename-entry convolution-csv-name"><input id="convCsvName2D" type="text" spellcheck="false" aria-label="File name for Save CSV and Save figure"/><span class="cif-filename-suffix">.csv/.png</span></span>
 <button id="convDownload2D" type="button" disabled>Save CSV</button>
 <button id="convSaveFigure2D" type="button" disabled title="The three maps as one PNG">Save figure</button>
-<button id="convSetQE2D" type="button" disabled title="Show this 2D slice on the Q-E maps (Sample › Dispersion)">Set on Q-E</button>
+<button id="convSetQE2D" type="button" disabled title="Show this 2D slice on the Q-E maps (Sample › Dispersion/Attenuation)">Set on Q-E</button>
 </div>
 <div class="convolution-show-row"><span class="convolution-show-title">Show:</span><span class="convolution-show-group" id="convGroupDispersion"><label class="checkbox-label"><input id="convShowDispersion" type="checkbox" checked/><span>dispersion</span></label></span><span class="convolution-show-group" title="FWHM resolution ellipses on a coarse grid of each map"><span class="convolution-show-name">ellipse:</span><label class="checkbox-label" title="Coherent: section through the resolution ellipsoid"><input id="convEllCoh" type="checkbox"/><span>coherent</span></label><label class="checkbox-label" title="Incoherent: projection of the resolution ellipsoid"><input id="convEllInc" type="checkbox"/><span>incoherent</span></label></span><span class="convolution-show-group" title="Slider positions as dashed lines"><span class="convolution-show-name">line:</span><label class="checkbox-label"><input id="convLineU" type="checkbox" checked/><span id="convLineULabel">U</span></label><label class="checkbox-label"><input id="convLineV" type="checkbox" checked/><span id="convLineVLabel">V</span></label><label class="checkbox-label"><input id="convLineE" type="checkbox" checked/><span id="convLineELabel">ħω</span></label></span><span class="convolution-zrange"><span class="convolution-show-name">color scale:</span><input id="convZmin" type="number" step="any" aria-label="Colour scale minimum" title="Colour scale minimum (empty: automatic)"/><span>to</span><input id="convZmax" type="number" step="any" aria-label="Colour scale maximum" title="Colour scale maximum (empty: automatic)"/><label class="checkbox-label" title="Logarithmic colour scale (values ≤ 0 take the lowest colour)"><input id="convLog2D" type="checkbox"/><span>log I</span></label></span></div>
 <div class="convolution-plots">
@@ -537,7 +537,7 @@
 <div class="convolution-box-head">
 <label class="convolution-head-field"><span class="convolution-caption">Approximation</span><select id="convMethod1D" class="convolution-method" aria-label="Resolution approximation of the convolution"><option>Cooper-Nathans</option><option selected>Popovici</option></select></label>
 <span class="convolution-integration"><label class="convolution-head-field"><span class="convolution-caption">Integration</span><select id="convIntegration1D" aria-label="Integration (convolution with the resolution function)"><option value="grid">Grid</option><option value="mc">Monte Carlo</option></select></label><span class="convolution-integration-detail"><label class="convolution-field" id="convGridRange1D" title="Grid spacing over the resolution ellipsoid (within ±1.5 FWHM), in units of its standard deviation σ along the finest axis; at most n³ nodes. The percentages: largest deviation from a converged result, as a percentage of the peak, from a straight dispersion (smaller) to an energy scan through the minimum of a steep gapped mode (larger). Peak positions and integrated intensities are not affected."><span class="convolution-caption">Spacing</span><select id="convGrid1D" aria-label="Grid spacing"><option value="9">σ (9³) 3–25%</option><option value="15">σ/2 (15³) 1–12%</option><option value="21" selected>σ/3 (21³) 0.4–6%</option><option value="29">σ/4 (29³) 0.2–3%</option></select></label><label class="convolution-field" id="convSamples1DField" hidden title="Number of random points per calculation point. The percentages: largest deviation from a converged result, as a percentage of the peak, from a straight dispersion (smaller) to an energy scan through the minimum of a steep gapped mode (larger). Peak positions and integrated intensities are not affected. Monte Carlo noise appears as smooth false bumps."><span class="convolution-caption">Points</span><select id="convSamples1D" aria-label="Random points"><option value="1000">1000 (7–12%)</option><option value="3000" selected>3000 (2–6%)</option><option value="10000">10000 (1–4%)</option><option value="30000">30000 (1–2%)</option></select></label></span></span>
-<label class="convolution-head-field" title="Multiply by the transmission of the sample: material, shape and Mount as in Resolution › Correction and Instrument details"><span class="convolution-caption">Absorption</span><select id="convAbsorption1D" aria-label="Absorption"><option value="off" selected>Off</option><option value="on">On</option></select></label>
+<label class="convolution-head-field" title="Multiply by the transmission of the sample: material, shape and Mount as in Resolution › Absorption and Instrument details"><span class="convolution-caption">Absorption</span><select id="convAbsorption1D" aria-label="Absorption"><option value="off" selected>Off</option><option value="on">On</option></select></label>
 <span class="convolution-estimate" id="convEstimate1D"></span>
 <button id="convCalculate1D" type="button" class="convolution-calc">Calculate</button>
 <span class="convolution-message convolution-status" id="convStatus1D" aria-live="polite"></span>
@@ -574,10 +574,10 @@
 <label>Material<select id="corrSource"><option value="formula" selected>Formula</option><option value="cif">Selected CIF/mCIF</option></select></label>
 <label class="corr-formula-field">Formula<input id="corrFormula" type="text" spellcheck="false" placeholder="e.g. MnF2"/></label>
 <label class="corr-formula-field">Density (g/cm³)<input id="corrDensity" type="number" min="0" step="0.01"/></label>
-<label class="corr-cif-field">CIF/mCIF<input aria-label="Selected CIF/mCIF used for the correction" class="cif-file-name" id="corrCifName" readonly="" type="text" value="No file selected" data-no-persist=""/></label>
+<label class="corr-cif-field">CIF/mCIF<input aria-label="Selected CIF/mCIF used for the absorption" class="cif-file-name" id="corrCifName" readonly="" type="text" value="No file selected" data-no-persist=""/></label>
 </div>
 <div class="convolution-tab-wrap">
-<div aria-label="Correction view" class="geometry-card-tabs convolution-tabs correction-tabs" role="tablist">
+<div aria-label="Absorption view" class="geometry-card-tabs convolution-tabs correction-tabs" role="tablist">
 <button aria-controls="corrPane2D" aria-selected="true" class="geometry-card-tab active" id="corrTab2D" data-corr-tab="2d" role="tab" type="button">2D slice</button>
 <button aria-controls="corrPane1D" aria-selected="false" class="geometry-card-tab" id="corrTab1D" data-corr-tab="1d" role="tab" type="button">1D cut</button>
 </div>
@@ -619,11 +619,12 @@
 </section>
 <div class="convolution-box-foot save-name-row">
 <span class="cif-filename-entry convolution-csv-name">
-<input id="corrCsvName2D" type="text" spellcheck="false" value="transmission_2d" aria-label="File name for Save CSV and Save figure"/>
+<input id="corrCsvName2D" type="text" spellcheck="false" value="absorption_2d" aria-label="File name for Save CSV and Save figure"/>
 <span class="cif-filename-suffix">.csv/.png</span>
 </span>
 <button id="corrDownload2D" type="button" disabled>Save CSV</button>
 <button id="corrSaveFigure2D" type="button" disabled title="The three maps as one PNG">Save figure</button>
+<button id="corrSetQE2D" type="button" disabled title="Show this 2D slice on the Q-E maps (Sample › Dispersion/Attenuation)">Set on Q-E</button>
 </div>
 <div class="convolution-show-row">
 <span class="convolution-show-title">Show:</span>
@@ -635,9 +636,9 @@
 </span>
 <span class="convolution-zrange">
 <span class="convolution-show-name">color scale:</span>
-<input id="corrZmin" type="number" step="any" aria-label="Colour scale minimum" title="Colour scale minimum (empty: 0; log T: the smallest T)"/>
+<input id="corrZmin" type="number" step="any" aria-label="Colour scale minimum" title="Colour scale minimum (empty: automatic)"/>
 <span>to</span>
-<input id="corrZmax" type="number" step="any" aria-label="Colour scale maximum" title="Colour scale maximum (empty: 1)"/>
+<input id="corrZmax" type="number" step="any" aria-label="Colour scale maximum" title="Colour scale maximum (empty: automatic)"/>
 <label class="checkbox-label" title="Logarithmic colour scale">
 <input id="corrLog2D" type="checkbox"/>
 <span>log T</span>
@@ -706,7 +707,7 @@
 </section>
 <div class="convolution-box-foot save-name-row">
 <span class="cif-filename-entry convolution-csv-name">
-<input id="corrCsvName1D" type="text" spellcheck="false" value="transmission_1d" aria-label="File name for Save CSV and Save figure"/>
+<input id="corrCsvName1D" type="text" spellcheck="false" value="absorption_1d" aria-label="File name for Save CSV and Save figure"/>
 <span class="cif-filename-suffix">.csv/.png</span>
 </span>
 <button id="corrDownload1D" type="button" disabled>Save CSV</button>

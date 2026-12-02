@@ -105,6 +105,9 @@ export function installSampleOrientation(ctx){
       v=sampleFrameCoordinates(lc,RLRes(lc),lc.sv2);
       vAlongY=Math.hypot(v[0],v[1]-1,v[2])<1e-3;
     }catch(_e){ v=null; }
+    // The Y view button is named as the Y axis: Y (V) when V is along Y.
+    const yButton=document.querySelector('#sampleOrientation [data-sample-view="Y"]');
+    if(yButton) yButton.textContent=vAlongY ? 'Y (V)' : 'Y';
     arrow([1,0,0],1,AXIS_COLORS.X,'X (U)');
     arrow([0,1,0],1,AXIS_COLORS.Y,vAlongY ? 'Y (V)' : 'Y');
     arrow([0,0,1],1,AXIS_COLORS.Z,'Z (W)');

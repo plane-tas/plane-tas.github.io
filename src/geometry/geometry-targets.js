@@ -59,7 +59,7 @@ function setGeometryKiOrientationCondition(mode){
     $("geomHW").value=0;
     const qCurrent=hklToQ(b.rl,currentHKL), qNorm=norm(qCurrent);
     const cosS2=(ki*ki+kf*kf-qNorm*qNorm)/(2*ki*kf);
-    if(cosS2<-1-1e-10||cosS2>1+1e-10) throw new Error("Current |Q| is not accessible at this ħω.");
+    if(cosS2<-1-1e-10||cosS2>1+1e-10) throw new Error("Current Q is not accessible at this ħω.");
     const theta=rad2deg(Math.acos(clamp(cosS2,-1,1)))/2;
     // The target is the point of |U| (|V|) at elastic transfer that the
     // sample reaches in the condition itself, whatever the Orientation

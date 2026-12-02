@@ -27,7 +27,7 @@ PLANE-TAS is a browser-based tool for planning neutron triple-axis spectrometer 
 - Single-point and scan calculations, with projected and sliced resolution ellipses, widths and resolution matrices.
 - Popovici uses component sizes in cm (distances in m), converted to second moments as in Popovici (1975) (rectangle A²/12, circle/cylinder D²/16); the source is a rectangle or circle, the detector a rectangle or cylinder, and the sample a cuboid (width, height, thickness; default 2 × 2 × 0.5 cm) or a cylinder (diameter, length), the cuboid normal or cylinder axis given by polar angles θ from Z = W and φ from X = U, and shown in a rotatable figure.
 - Eckold–Sobolev (Nucl. Instrum. Methods A 752 (2014) 54) uses the same sizes, distances (including L0) and focusing, with each size as the FWHM of a Gaussian; the monochromator and analyzer orientation varies along the crystal, and the sample volume is integrated numerically (the result is represented by one 4D Gaussian). In the limit of a point sample, flat crystals and unlimited sizes it is Cooper–Nathans.
-- **Correction** (Resolution → Correction): transmission T of the sample (shape, size and mount) with μ (absorption + incoherent) from a formula and density or the selected CIF/mCIF, as a function of wavelength; T on a U–V–W–ħω box (2D slice, three maps with sliders and log scale) or along a line (1D cut), laid out as Convolution, with an estimated time, Save CSV / Save figure and Load CSV (restores the settings and the result).
+- **Absorption** (Resolution → Absorption): transmission T of the sample (shape, size and mount) with μ (absorption + incoherent) from a formula and density or the selected CIF/mCIF, as a function of wavelength; T on a U–V–W–ħω box (2D slice, three maps with sliders and log scale) or along a line (1D cut), laid out as Convolution, with an estimated time, Save CSV / Save figure and Load CSV (restores the settings and the result).
 - Not available for diffractometer presets.
 
 ### Convolution
@@ -36,7 +36,7 @@ PLANE-TAS is a browser-based tool for planning neutron triple-axis spectrometer 
 - **2D slice**: three maps (ħω along U, ħω along V, and the U–V plane) over an h, k, l, ħω range, with sliders, the bare dispersion, resolution ellipses and an adjustable colour scale.
 - **1D cut**: a scan between two (H, K, L, ħω) points; results can be kept for comparison.
 - Integration over the resolution ellipsoid on an automatic grid (default) or by Monte Carlo sampling; an estimated calculation time is shown before calculating.
-- **Absorption** (2D slice and 1D cut): the transmission of the sample from Resolution → Correction multiplies the intensity.
+- **Absorption** (2D slice and 1D cut): the transmission of the sample from Resolution → Absorption multiplies the intensity.
 - Save CSV writes the results with every calculation setting (instrument, lattice, scattering plane, ranges); Load CSV restores them. Save figure saves the 1D plot with its legend.
 
 ### Structure editor and reflections

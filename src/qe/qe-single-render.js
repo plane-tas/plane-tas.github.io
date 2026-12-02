@@ -6,7 +6,7 @@ import {magneticSymbol} from './magnetic-symbols.js';
 import {qeMapTitle, qeDomainTitleAnnotation} from './qe-plot-title.js';
 import {braggPeakScale, magneticRatioText} from './bragg-intensity.js';
 import {PLOT_FONTS} from '../core/plot-fonts.js';
-import {constantEOverlayTraces, overlayDrawnFor, qeColorbarSlots, updateDispersionSection} from './qe-dispersion-overlay.js';
+import {constantEOverlayTraces, insideGrid, overlayDrawnFor, overlayKind, overlayValueText, qeColorbarSlots, updateDispersionSection} from './qe-dispersion-overlay.js';
 
 export function createQESingleRender(deps){
   const {
@@ -259,7 +259,7 @@ function singleMapBraggHoverAngles(cache,hw){
       try{
         const q=base ? hklToQ(base.rl,peak.hkl) : null;
         const qn=q ? Math.hypot(...q) : NaN;
-        if(Number.isFinite(qn)) qText=`|Q| = ${qn.toFixed(3)} Å⁻¹<br>`;
+        if(Number.isFinite(qn)) qText=`Q = ${qn.toFixed(3)} Å⁻¹<br>`;
       }catch(_err){}
       const fc=angles?.fourCircle;
       angleResult=fc
@@ -269,6 +269,46 @@ function singleMapBraggHoverAngles(cache,hw){
     }
     return angleResult;
   };
+}
+
+// Hover of the Constant E map inside Accessible Q: HKL, Q, ħω and the
+// motor angles (as for a peak; 4-circle: χ, φ) and the value of a
+// Sample › Dispersion/Attenuation slice there.  A transparent grid of cells
+// of 1/120 of the larger side of the region (points of the W layer for
+// 4-circle).
+// The angle text of a peak ("Q = … Å⁻¹<br>S1=…, S2=…"): its Q line and
+// the rest, so that ħω can go between them (Q belongs with HKL).
+function splitQLine(text){
+  const m=String(text||'').match(/^(Q = [^<]*)<br>([\s\S]*)$/);
+  return m ? [m[1],m[2]] : ['',String(text||'')];
+}
+function accessibleHoverTraces(cache,i,region,anglesText){
+  const pts=(region||[]).filter(p=>p && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])));
+  if(pts.length<3) return [];
+  const px=pts.map(p=>Number(p[0])), py=pts.map(p=>Number(p[1]));
+  const x0=Math.min(...px), x1=Math.max(...px), y0=Math.min(...py), y1=Math.max(...py);
+  const d=Math.max(x1-x0,y1-y0)/120;
+  if(!(d>0)) return [];
+  const xs=Array.from({length:Math.ceil((x1-x0)/d)+1},(_,k)=>x0+k*d), ys=Array.from({length:Math.ceil((y1-y0)/d)+1},(_,k)=>y0+k*d);
+  const inside=insideGrid(region,xs,ys), hw=cache.hwList[i];
+  const W=cache.fourCircle && cache.Whkl ? cache.Whkl.map(w=>w*(cache.layerW||0)) : [0,0,0];
+  const fmt=v=>(Math.abs(v)<5e-4 ? 0 : v).toFixed(3);
+  const z=[], text=[];
+  ys.forEach((y,j)=>{
+    const zr=[], tr=[];
+    xs.forEach((x,k)=>{
+      if(!inside[j*xs.length+k]){ zr.push(null); tr.push(''); return; }
+      const [u,v]=qePhysicalRluCoordinates(cache,[x,y]);
+      const hkl=cache.U.map((c,n)=>c*u+cache.V[n]*v+W[n]);
+      const [qLine,angles]=splitQLine(anglesText({label:'HKL',hkl}));
+      const lines=[`HKL = (${hkl.map(fmt).join(', ')})`,qLine,`ħω = ${hw.toFixed(2)} meV`,angles,overlayValueText(cache,hkl,hw)];
+      zr.push(1); tr.push(lines.filter(Boolean).join('<br>'));
+    });
+    z.push(zr); text.push(tr);
+  });
+  return [{type:'heatmap',x:xs,y:ys,z,text,zmin:0,zmax:1,showscale:false,hoverongaps:false,
+    colorscale:[[0,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,0)']],hovertemplate:'%{text}<extra></extra>',
+    showlegend:false,name:'qe-hover-grid',meta:'qe-hover-grid'}];
 }
 
 function renderSingle(cache,index=0){
@@ -536,7 +576,13 @@ function renderSingle(cache,index=0){
   }
 
   // Sample › Dispersion: above Accessible Q, below everything else.
-  if(overlayShown) traces.splice(1,0,...constantEOverlayTraces(cache,cache.hwList[i],QplotX,bars.overlay));
+  if(overlayShown) traces.splice(1,0,...constantEOverlayTraces(cache,cache.hwList[i],QplotX,bars.overlay,rawBoundary));
+  // Hover anywhere in Accessible Q (below the colour maps, which take none):
+  // an empty trace now, filled just after the map is drawn (the motor angles
+  // of the grid take longer than the map itself; while the ħω slider moves,
+  // only the last slice is filled).
+  traces.splice(1,0,{type:'heatmap',x:[0],y:[0],z:[[null]],showscale:false,hoverinfo:'skip',
+    showlegend:false,name:'qe-hover-grid',meta:'qe-hover-grid'});
   updateDispersionSection(cache);
 
   renderSingleExternalLegend(traces);
@@ -569,13 +615,25 @@ function renderSingle(cache,index=0){
     bindSingleZoomPeakScaling(cache,2*QplotX,2*QplotY);
     bindSingleRluGrid(cache);
     // The scale row: F_N with a CIF, F_M for a single k, I for the
-    // Sample › Dispersion overlay (each in its own place).
+    // Sample › Dispersion/Attenuation overlay (each in its own place).
     const scaleRow=$('sfColorbarRange');
     scaleRow?.classList.toggle('hidden',!(cache.cifStructure || overlayShown));
     scaleRow?.classList.toggle('qe-nuclear-colorbar',!!cache.cifStructure);
     scaleRow?.classList.toggle('qe-magnetic-colorbar',magneticIntensity);
-    scaleRow?.classList.toggle('qe-dispersion-colorbar',overlayShown);
+    // (A transmission has a fixed 0–1 scale: no I min / max / log I.)
+    scaleRow?.classList.toggle('qe-dispersion-colorbar',overlayShown && overlayKind()!=='atten2d');
+    scaleRow?.classList.toggle('qe-attenuation-colorbar',overlayShown && overlayKind()==='atten2d');
     positionSingleColorbarEntries();
+    clearTimeout(plotNode?.__tasHoverTimer);
+    if(plotNode) plotNode.__tasHoverTimer=setTimeout(()=>{
+      if(plotNode.__tasMapDrawToken!==drawToken) return;
+      const index=(plotNode.data||[]).findIndex(t=>t.meta==='qe-hover-grid');
+      const grid=accessibleHoverTraces(cache,i,rawBoundary,peakHoverAngles)[0];
+      if(index<0 || !grid) return;
+      Plotly.restyle(plotNode,{x:[grid.x],y:[grid.y],z:[grid.z],text:[grid.text],hoverinfo:[undefined],
+        hovertemplate:[grid.hovertemplate],hoverongaps:[false],zmin:[0],zmax:[1],colorscale:[grid.colorscale]},[index])
+        ?.catch?.(()=>{});
+    },120);
   }).catch(err=>console.warn('Constant E map drawing warning:',err));
 
   const hwEntry=$("hwEntry");

@@ -57,9 +57,9 @@ function updateCifUI(){
   if($("cifReloadCurrent")) $("cifReloadCurrent").disabled=!getSelectedCifText();
   // CIF/mCIF Preview follows the loaded file unless it shows a generated one.
   fn.syncPreviewWithLoadedFile?.();
-  // (Kept for the Sample › Dispersion overlay; the Q-E maps set it as drawn.)
+  // (Kept for the Sample › Dispersion/Attenuation overlay; the Q-E maps set it as drawn.)
   const scaleRow=$("sfColorbarRange");
-  scaleRow?.classList.toggle("hidden",!hasSelectedCif() && !scaleRow.classList.contains("qe-dispersion-colorbar"));
+  scaleRow?.classList.toggle("hidden",!hasSelectedCif() && !scaleRow.classList.contains("qe-dispersion-colorbar") && !scaleRow.classList.contains("qe-attenuation-colorbar"));
   updateAbsorptionCalculator();
 }
 

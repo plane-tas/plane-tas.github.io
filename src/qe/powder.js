@@ -325,7 +325,7 @@ function drawPowder(state){
   scaleRow?.classList.toggle('hidden',!nuclearShaded);
   scaleRow?.classList.toggle('qe-nuclear-colorbar',nuclearShaded);
   scaleRow?.classList.toggle('qe-magnetic-colorbar',magneticShaded);
-  scaleRow?.classList.remove('qe-dispersion-colorbar');
+  scaleRow?.classList.remove('qe-dispersion-colorbar','qe-attenuation-colorbar');
 
   // Edge of the accessible range, drawn over the Bragg lines: where the
   // lines are dense they would otherwise hide the yellow region.  Same
