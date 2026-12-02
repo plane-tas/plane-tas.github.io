@@ -6,7 +6,8 @@ import {magneticSymbol} from './magnetic-symbols.js';
 import {qeMapTitle, qeDomainTitleAnnotation} from './qe-plot-title.js';
 import {braggPeakScale, magneticRatioText, NUCLEAR_COLOR, NUCLEAR_RIM, NUCLEAR_PEAK_SCALE, DARK_ANGLE_FILL} from './bragg-intensity.js';
 import {PLOT_FONTS} from '../core/plot-fonts.js';
-import {constantEOverlayTraces, insideAnyGrid, insideGrid, overlayDrawnFor, overlayKind, overlayValueText, qeColorbarSlots, updateDispersionSection} from './qe-dispersion-overlay.js';
+import {constantEOverlayTraces, insideAnyGrid, insideGrid, overlayActive, overlayDrawnFor, overlayKind, overlayValueText, qeColorbarSlots, updateDispersionSection} from './qe-dispersion-overlay.js';
+import {qeLegendVisibilityByPlot, qeLegendShown} from './qe-legend-state.js';
 
 export function createQESingleRender(deps){
   const {
@@ -19,8 +20,8 @@ export function createQESingleRender(deps){
   }=deps;
 
 // Shared legend UI for Constant E, Q-vector–E and Powder. Keep independent
-// show/hide states for each plot, and group dummy and data traces together.
-const qeLegendVisibilityByPlot=new Map();
+// show/hide states for each plot (qe-legend-state.js), and group dummy and
+// data traces together.
 // "labels" checkbox next to the Nuclear Bragg peaks legend entry: hkl labels
 // of the nuclear peaks on/off (kept across reloads).
 const QE_NUCLEAR_LABELS_KEY='tas-qe-nuclear-labels-v1';
@@ -133,16 +134,25 @@ function renderLegendInto(hostId,visibilityId,plotTraces){
     }
     const label=document.createElement('span');label.textContent=exemplar?.name || key;
     button.append(swatch,label);
+    // The colour map of a Sample › Dispersion/Attenuation slice is left out
+    // in the dark angles only while they are shown: drawn again when that
+    // changes.
+    const darkShown=()=>visibility.get('Dark angle')!==false;
+    const afterToggle=before=>{ if(darkShown()!==before && overlayActive()) redrawForDarkAngles(visibilityId); };
     button.addEventListener('click',event=>{
       if(event.detail>1) return;
+      const before=darkShown();
       visibility.set(key,visibility.get(key)!==false?false:true);
       setVisibility();
+      afterToggle(before);
     });
     button.addEventListener('dblclick',event=>{
       event.preventDefault();
+      const before=darkShown();
       const alreadyIsolated=keys.every(k=>k===key || visibility.get(k)===false);
       for(const k of keys) visibility.set(k,alreadyIsolated?true:k===key);
       setVisibility();
+      afterToggle(before);
     });
     host.appendChild(button);
     // hkl labels of the nuclear peaks: a checkbox right after their entry.
@@ -287,6 +297,18 @@ function darkPolygons(cache,i){
   if(!cache.addDark) return [];
   return [...(cache.darkKI?.[i]||[]),...(cache.darkKF?.[i]||[]),...(cache.darkFixed?.[i]||[])];
 }
+// Those that leave the colour map of a slice out: only while Dark angle is
+// shown in the legend of the Constant E map.
+function darkPolygonsShown(cache,i){
+  return qeLegendShown('singlePlot','Dark angle') ? darkPolygons(cache,i) : [];
+}
+// The map whose legend changed, drawn again (the last slice drawn).
+let lastSingleDraw=null;
+function redrawForDarkAngles(plotId){
+  if(!lastSingleDraw) return;
+  if(plotId==='singlePlot') renderSingle(lastSingleDraw.cache,lastSingleDraw.index);
+  else if(plotId==='qeVectorPlot') renderQEVectorMap(lastSingleDraw.cache);
+}
 function accessibleHoverTraces(cache,i,region,anglesText){
   const pts=(region||[]).filter(p=>p && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])));
   if(pts.length<3) return [];
@@ -295,7 +317,7 @@ function accessibleHoverTraces(cache,i,region,anglesText){
   const d=Math.max(x1-x0,y1-y0)/120;
   if(!(d>0)) return [];
   const xs=Array.from({length:Math.ceil((x1-x0)/d)+1},(_,k)=>x0+k*d), ys=Array.from({length:Math.ceil((y1-y0)/d)+1},(_,k)=>y0+k*d);
-  const inside=insideGrid(region,xs,ys), hw=cache.hwList[i], blocked=insideAnyGrid(darkPolygons(cache,i),xs,ys);
+  const inside=insideGrid(region,xs,ys), hw=cache.hwList[i], blocked=insideAnyGrid(darkPolygonsShown(cache,i),xs,ys);
   const W=cache.fourCircle && cache.Whkl ? cache.Whkl.map(w=>w*(cache.layerW||0)) : [0,0,0];
   const fmt=v=>(Math.abs(v)<5e-4 ? 0 : v).toFixed(3);
   const z=[], text=[];
@@ -324,6 +346,7 @@ function renderSingle(cache,index=0){
   const drawToken=plotNode ? (plotNode.__tasMapDrawToken=(plotNode.__tasMapDrawToken||0)+1) : 0;
   const keptView=plotNode?.dataset?.qeUnit===unit ? currentPlotRanges("singlePlot") : {x:null,y:null};
   const i=Math.max(0,Math.min(index,cache.regions.length-1));
+  lastSingleDraw={cache,index:i};
   const rawBoundary=cache.regions[i];
   // Even in r.l.u. mode the drawing plane remains physical Qx/Qy (Å⁻¹).
   // Lattice indices are conveyed by the oblique U/V grid, not by a distortion.
@@ -577,7 +600,7 @@ function renderSingle(cache,index=0){
   }
 
   // Sample › Dispersion: above Accessible Q, below everything else.
-  if(overlayShown) traces.splice(1,0,...constantEOverlayTraces(cache,cache.hwList[i],QplotX,bars.overlay,rawBoundary,darkPolygons(cache,i)));
+  if(overlayShown) traces.splice(1,0,...constantEOverlayTraces(cache,cache.hwList[i],QplotX,bars.overlay,rawBoundary,darkPolygonsShown(cache,i)));
   // Hover anywhere in Accessible Q (below the colour maps, which take none):
   // an empty trace now, filled just after the map is drawn (the motor angles
   // of the grid take longer than the map itself; while the ħω slider moves,

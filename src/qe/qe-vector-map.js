@@ -3,6 +3,7 @@ import {PLOT_FONTS} from '../core/plot-fonts.js';
 import {braggPeakScale, NUCLEAR_COLOR, NUCLEAR_RIM, NUCLEAR_PEAK_SCALE, DARK_ANGLE_FILL} from './bragg-intensity.js';
 import {magneticSymbol} from './magnetic-symbols.js';
 import {overlayDrawnFor, overlayValueText, qeColorbarSlots, vectorOverlayTraces} from './qe-dispersion-overlay.js';
+import {qeLegendShown} from './qe-legend-state.js';
 import {bindOncePerRegistry, installDoubleClickReset} from '../core/plot-events.js';
 // Q-vector map: oblique RLU grid, point-in-polygon tests and renderQEVectorMap.
 // Extracted from app.js without changing calculation/display behavior; dependencies are injected by app.js.
@@ -566,7 +567,7 @@ function renderQEVectorMap(cache){
         if(!(full && c.geometric)) return `${c.head}${c.hw}${c.status}`;
         // HKL, Q, ħω, angles, value (Q belongs with HKL).
         const m=String(anglesText({label:'HKL',hkl:c.hkl})||'').match(/^(Q = [^<]*)<br>([\s\S]*)$/);
-        const lines=[m ? m[1] : '',c.hw.replace(/^<br>/,''),m ? m[2] : anglesText({label:'HKL',hkl:c.hkl}),c.dark ? '' : overlayValueText(cache,c.hkl,cache.hwList[i])];
+        const lines=[m ? m[1] : '',c.hw.replace(/^<br>/,''),m ? m[2] : anglesText({label:'HKL',hkl:c.hkl}),c.dark && qeLegendShown('qeVectorPlot','Dark angle') ? '' : overlayValueText(cache,c.hkl,cache.hwList[i])];
         return `${c.head}${lines.filter(Boolean).map(t=>`<br>${t}`).join('')}${c.status}`;
       });
     });
@@ -585,8 +586,10 @@ function renderQEVectorMap(cache){
     if(overlayDrawnFor(cache)){
       const {magneticIntensity}=braggPeakScale(cache,true);
       const bars=qeColorbarSlots({nuclear:!!cache.cifStructure,magnetic:magneticIntensity,overlay:true});
-      // Coloured where accessible and not in a dark angle.
-      const usable=z.map((row,r)=>row.map((v,c)=>v===1 && darkKiZ[r][c]!==1 && darkKfZ[r][c]!==1 && darkFixedZ[r][c]!==1 ? 1 : 0));
+      // Coloured where accessible and not in a dark angle (while Dark angle
+      // is shown in the legend of this map).
+      const darkOn=qeLegendShown('qeVectorPlot','Dark angle');
+      const usable=z.map((row,r)=>row.map((v,c)=>v===1 && !(darkOn && (darkKiZ[r][c]===1 || darkKfZ[r][c]===1 || darkFixedZ[r][c]===1)) ? 1 : 0));
       traces.splice(1,0,...vectorOverlayTraces(cache,samples,bars.overlay,usable));
     }
     const addDarkOverlay=(mask,name,color,legendrank)=>{
