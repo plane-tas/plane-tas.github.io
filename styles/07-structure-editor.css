@@ -369,7 +369,9 @@
 #structurePanel .generator-structure-view-controls .structure-entry-field{min-width:0;width:100%;}
 #cifGeneratorPanel .cif-atom-detailed[open]>summary{border-bottom:calc(1px * var(--tas-density)) solid #d5d5d5}
 
-#cifGeneratorPanel #cifGeneratorMessage.hidden{display:none!important}
+/* Message box of the Generator: always there, one line (line-height 1.5);
+   the messages are kept to one line. */
+#cifGeneratorPanel #cifGeneratorMessage{min-height:1.5em}
 #cifGeneratorPanel .cif-atom-cell [data-cif-atom-field="Biso"]:disabled{
   opacity:.65;background:#f3f5f7;cursor:not-allowed;
 }
@@ -505,7 +507,9 @@
 }
 /* Do not show an mCIF future-support notice for ordinary CIF output,
    including on the first paint before scripts initialize. */
-#structurePanel #cifMcifBnsNotice[hidden]{display:none!important}
+/* The mCIF note keeps its line with CIF too (invisible), so the output
+   controls do not move when the format changes. */
+#structurePanel #cifMcifBnsNotice.format-cif{visibility:hidden}
 
 /* Previously forced-small CIF file headings and view-control captions. */
 #structurePanel .generator-shared-file > .cif-pane-heading h3,

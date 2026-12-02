@@ -578,7 +578,7 @@ export function parseCifStructure(text){
         // for the same site by different magnetic symmetry operations.
         const previous=existing.magneticMoment;
         if(previous && transformedMoment && !sameMoment(previous,transformedMoment)){
-          throw new Error(`Inconsistent mCIF magnetic symmetry for ${siteLabel} at (${p.map(v=>v.toFixed(6)).join(', ')}).`);
+          throw new Error(`Inconsistent mCIF magnetic symmetry at ${siteLabel}.`);
         }
       }else{
         unique.push({p,raws:[{raw,shift}],sum:p.slice(),count:1,U:U0?transformSymmetricTensor(U0,R):null,magneticMoment:transformedMoment,magneticFourier:transformedFourier});
@@ -624,13 +624,13 @@ export function parseCifStructure(text){
       const position=[atom.x,atom.y,atom.z];
       const existing=occupied.find(item=>samePosition(item.p,position));
       if(existing && !sameMoment(existing.moment,atom.magneticMoment)){
-        throw new Error(`Conflicting mCIF moments at (${[atom.x,atom.y,atom.z].map(v=>v.toFixed(6)).join(', ')}): ${existing.label} and ${atom.sourceLabel}.`);
+        throw new Error(`Conflicting mCIF moments: ${existing.label} and ${atom.sourceLabel}.`);
       }
       if(!existing) occupied.push({p:position,moment:atom.magneticMoment,label:atom.sourceLabel});
     }
   }
-  if(missing.size) throw new Error(`No neutron coherent scattering length is available for CIF atom type(s): ${[...missing].join(', ')}`);
-  if(invalidSites.length) throw new Error(`CIF atom site(s) could not be loaded because coordinates or occupancy are invalid: ${invalidSites.join(', ')}`);
+  if(missing.size) throw new Error(`No coherent scattering length for: ${[...missing].join(', ')}`);
+  if(invalidSites.length) throw new Error(`Invalid coordinates or occupancy: ${invalidSites.join(', ')}`);
   if(!atoms.length) throw new Error('CIF atom sites could not be expanded into a crystal structure.');
   if(!symmetryWarned && !(magneticOps||superspaceOps) && symops.length===1 && String(symops[0]).replace(/\s/g,'').toLowerCase()==='x,y,z') warnings.push('No symmetry-operation loop was found; identity symmetry only was used.');
 

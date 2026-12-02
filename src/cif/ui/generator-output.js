@@ -212,7 +212,7 @@ async function loadCifIntoGenerator(file){
     cifState.loadedGeneratorCifStructure=null;
     cifState.loadedGeneratorCifName="";
     cifState.cifStructureSourcePreference="selected";
-    fn.setCifGeneratorMessage(`Selected ${file.name} for all CIF/mCIF tools. Its space group or atomic sites cannot be imported into the editable CIF Generator; the original file remains available in Show current file.`,true);
+    fn.setCifGeneratorMessage("This file is not editable in the Generator; used as loaded.",true);
   }
   fn.renderCifStructureIfVisible();
 }

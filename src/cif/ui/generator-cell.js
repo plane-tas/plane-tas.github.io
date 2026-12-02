@@ -56,9 +56,9 @@ function setCifGeneratorMessage(text,isError=false){
   if(!box) return;
   // Routine load/generate notifications must not fill space under Atomic
   // positions. Keep actionable errors near the Generate/Download controls.
+  // The box keeps its place (one line) when empty, so that nothing moves.
   box.textContent=isError ? (text || "") : "";
   box.classList.toggle("error-text",!!isError);
-  box.classList.toggle("hidden",!(isError && text));
 }
 
 cifState.CIF_LATTICE_FIELDS={a:"cifA",b:"cifB",c:"cifC",alpha:"cifAlpha",beta:"cifBeta",gamma:"cifGamma"};

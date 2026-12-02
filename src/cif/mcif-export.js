@@ -56,7 +56,7 @@ export function rationalApprox(q,maxDenom=24,tol=1e-6){
     const n=Math.round(q*d),err=Math.abs(q-n/d);
     if(err<=tol && (!best||d<best.d||d===best.d&&err<best.err))best={n,d,err};
   }
-  if(!best) throw new Error(`k = ${q} is not a fraction with denominator ≤ ${maxDenom}. Enter k as an exact fraction (e.g. 1/3); incommensurate k cannot be exported.`);
+  if(!best) throw new Error(`k = ${q}: enter an exact fraction (denominator ≤ ${maxDenom}).`);
   return best;
 }
 // Data values (cell, coordinates, occupancy, moments) must be plain decimals:
@@ -158,7 +158,7 @@ export function exportCommensurateMcif({source,structure,settings,individualSett
   const approx=q.map(v=>rationalApprox(v));
   const N=approx.map(p=>p.d);
   const size=N.reduce((a,b)=>a*b,1);
-  if(size>128||structure.atoms.length*size>12000)throw new Error(`Magnetic supercell (${N.join(' x ')}) is too large for safe export.`);
+  if(size>128||structure.atoms.length*size>12000)throw new Error(`Magnetic supercell ${N.join('×')} is too large to export.`);
   const lattice={...structure.lattice,a:structure.lattice.a*N[0],b:structure.lattice.b*N[1],c:structure.lattice.c*N[2]};
   const norm=Math.hypot(...axis);
   const u=norm>1e-10?axis.map(x=>x/norm):[0,0,1];
@@ -168,7 +168,7 @@ export function exportCommensurateMcif({source,structure,settings,individualSett
   for(let ix=0;ix<N[0];ix++)for(let iy=0;iy<N[1];iy++)for(let iz=0;iz<N[2];iz++){
     for(const [atomIndex,atom] of structure.atoms.entries()){
       const individual=individualSettings?.[`${ix},${iy},${iz}:${atomSiteKey(atom)}`];
-      if(individualSettings && !individual) throw new Error(`Missing individual spin for atom ${atomIndex} in cell (${ix},${iy},${iz}).`);
+      if(individualSettings && !individual) throw new Error(`No spin for atom ${atomIndex} in cell (${ix},${iy},${iz}).`);
       const setting=individualSettings ? individual : (settings[atom.sourceSiteIndex]||{enabled:false,mx:0,my:0,mz:0});
       const pos0=[atom.x+ix,atom.y+iy,atom.z+iz];
       const pos=pos0.map((v,i)=>wrap(v/N[i]));
@@ -189,7 +189,7 @@ export function exportCommensurateMcif({source,structure,settings,individualSett
   const dedup=[];
   for(const s of sites){
     const ix=findSite(dedup,s.pos,s.element,s.occupancy);
-    if(ix>=0){if(!spinMatch(dedup[ix].moment,s.moment))throw new Error(`Conflicting moments at overlapping ${s.element} site. Reduce the input symmetry or use per-atom moment settings.`);}
+    if(ix>=0){if(!spinMatch(dedup[ix].moment,s.moment))throw new Error(`Conflicting moments on one ${s.element} site: use per-atom spins.`);}
     else dedup.push(s);
   }
   // Public Generator mCIF mode deliberately uses magnetic P1. Do not infer
@@ -251,12 +251,12 @@ export function exportCommensurateMcif({source,structure,settings,individualSett
   reps.forEach((s,i)=>{if(s.moment.some(x=>Math.abs(x)>1e-8))lines.push(`${repLabels[i]} ${s.moment.map(dec).join(' ')}`);});
   const text=lines.join('\n')+'\n';
   const check=parseCifStructure(text);
-  if(check.atoms.length!==dedup.length)throw new Error(`Export round-trip failed: expected ${dedup.length} atoms, parsed ${check.atoms.length}.`);
+  if(check.atoms.length!==dedup.length)throw new Error(`Export check failed: ${dedup.length} atoms written, ${check.atoms.length} read.`);
   for(const site of dedup){
     const found=check.atoms.find(a=>a.element===site.element&&near(a.occupancy,site.occupancy,1e-5)&&site.pos.every((v,i)=>nearFrac(v,[a.x,a.y,a.z][i])));
-    if(!found)throw new Error(`Export round-trip failed: ${site.element} atomic coordinate was lost.`);
+    if(!found)throw new Error(`Export check failed: a ${site.element} position was lost.`);
     const moment=found.magneticMoment||[0,0,0];
-    if(!spinMatch(moment,site.moment,0.0003))throw new Error(`Export round-trip failed: magnetic moment mismatch at ${site.element}.`);
+    if(!spinMatch(moment,site.moment,0.0003))throw new Error(`Export check failed: ${site.element} moment differs.`);
   }
   return {text,supercell:N,approximatedQ:chosen,atomCount:dedup.length,representatives:reps.length,operationCount:ops.length,ambiguousSites};
 }

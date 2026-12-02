@@ -23,7 +23,7 @@ export function incommensurateFourierComponents(m1,m2,phaseDeg){
 
 export function exportIncommensurateP1Mcif({lattice,atoms,q,settingFor,title='generated_magnetic_structure'}){
   if(!Array.isArray(q) || q.length!==3 || !q.every(Number.isFinite)) throw Error('Invalid propagation vector.');
-  if(q.every(v=>Math.abs(v)<1e-12)) throw Error('Incommensurate: k = 0 has no modulation; use the Collinear type.');
+  if(q.every(v=>Math.abs(v)<1e-12)) throw Error('Incommensurate: k = 0 has no modulation; use Collinear.');
   const labelCounts=new Map();
   const sites=(atoms||[]).map(atom=>{
     const element=String(atom.element||'X');
@@ -40,7 +40,7 @@ export function exportIncommensurateP1Mcif({lattice,atoms,q,settingFor,title='ge
   });
   const magnetic=sites.filter(s=>s.fourier);
   const uniformSites=sites.filter(s=>s.m0);
-  if(!magnetic.length && !uniformSites.length) throw Error('Enable at least one magnetic site with a nonzero M0, M1 or M2 to generate an mCIF.');
+  if(!magnetic.length && !uniformSites.length) throw Error('Enable a spin with nonzero M0, M1 or M2 for an mCIF.');
   // A uniform moment M0 is not compatible with the time-reversal centring
   // {1'|0,0,0,1/2} (it would reverse M0): use P1(abg)0 without centring then.
   const ssg=uniformSites.length ? 'P1(abg)0' : 'P1.1\'(abg)0s';

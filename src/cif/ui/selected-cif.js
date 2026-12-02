@@ -179,6 +179,12 @@ function loadCifText(text,fileName="generated_structure.cif",{persist=true,newFi
   }
   setSelectedCifState(parsed,fileName,cifText);
   cifState.cifStructureSourcePreference="selected";
+  // The Generator's output format follows a file that is loaded (Select,
+  // Reload, Set): mCIF for a magnetic file, CIF otherwise.  The restore on
+  // start (persist=false) keeps the format chosen last time with this file.
+  if(persist) fn.setOutputFormat?.(parsed.magnetic || /\.mcif$/i.test(String(fileName)) ? "mcif" : "cif");
+  // A message about the previous file no longer applies.
+  if(persist) fn.setCifGeneratorMessage?.("");
   if(!persist) fn.restoreStructureViewerState();
   // File changes must not navigate Structure editor away from the open tab.
   cifState.structureConfigActiveTab=fn.rememberedStructureEditorTab();

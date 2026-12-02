@@ -18,7 +18,7 @@ async function initializeCifGenerator(){
     // Shared with the request app.js starts at start-up (same error message).
     const data=await fetchJsonOnce("space-groups.json");
     cifState.cifSpaceGroups=Array.isArray(data) ? data : data.space_groups;
-    if(!Array.isArray(cifState.cifSpaceGroups) || cifState.cifSpaceGroups.length!==230) throw new Error("space-groups.json does not contain the expected 230 standard space groups.");
+    if(!Array.isArray(cifState.cifSpaceGroups) || cifState.cifSpaceGroups.length!==230) throw new Error("space-groups.json must hold the 230 space groups.");
     fn.populateSampleSpaceGroupControls();
     if($("cifCrystalSystem")) $("cifCrystalSystem").value="custom";
     fn.populateCifSpaceGroupOptions(1);
@@ -469,7 +469,7 @@ async function initializeCifGenerator(){
   }catch(err){
     select.innerHTML='<option value="">Space-group data unavailable</option>';
     for(const id of ["cifLoadExisting","cifOutputGenerate","cifOutputDownload","cifDownloadTable","cifOutputSet","cifSpaceGroupNumber"]){ if($(id)) $(id).disabled=true; }
-    fn.setCifGeneratorMessage(`CIF Generator could not load space-group data: ${err?.message||String(err)}`,true);
+    fn.setCifGeneratorMessage(`Space-group data not loaded: ${err?.message||String(err)}`,true);
   }finally{
     // The whole asynchronous startup is finished: subsequent real edits
     // must be written immediately, whereas initialization writes were barred.

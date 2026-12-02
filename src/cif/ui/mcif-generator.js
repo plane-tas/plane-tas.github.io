@@ -9,7 +9,7 @@ export function installMcifGenerator(ctx){
     $, getSelectedCifStructure, parseCifStructure
   }, state:cifState, fn}=ctx;
   Object.assign(fn,{
-    generateP1McifForReview, initMcifGeneratorActions, initializeUnifiedOutputActions,
+    generateP1McifForReview, initMcifGeneratorActions, initializeUnifiedOutputActions, setOutputFormat,
     invalidateGeneratedMcif, replaceMcifMoments, cartesianToMcifCrystalAxis:crystalComponents
   });
 
@@ -81,7 +81,7 @@ function importedMagneticModel(){
   if(!source?.magnetic || !Array.isArray(source.atoms)) return null;
   if(fn.currentStructureForViewer()?.structure?.fromMcifParent) return null;
   if(source.incommensurateSingleQ || source.atoms.some(atom=>atom.magneticFourier))
-    throw new Error("Incommensurate mCIF: mCIF export is not available (magnetic structure is not exported).");
+    throw new Error("Incommensurate mCIF: magnetic structure not exportable.");
   const live=fn.currentMomentSettings();
   if(fn.spinEditingIsIndividual(source)){
     // Manual spins: one setting per expanded mCIF atom (Cartesian, mCIF cell).
@@ -104,11 +104,11 @@ function individualSettingsFromMagneticModel(structure,model){
   // The multiplicity comes from the file (mCIF cell over its parent cell),
   // not from lattice constants: editing the Cell keeps it.
   const Ri=fn.magneticCellMultiplicity();
-  if(!Ri) throw new Error("The magnetic cell of the mCIF is unknown; magnetic moments cannot be transferred.");
+  if(!Ri) throw new Error("Magnetic cell of the mCIF unknown: moments not transferred.");
   const q=fn.effectivePropagationVectorForStructure();
   const N=[q.h,q.k,q.l].map(v=>rationalApprox(v).d);
   if(N.some((n,i)=>n%Ri[i]!==0 && Ri[i]%n!==0) || Ri.some((r,i)=>r>N[i]))
-    throw new Error(`The magnetic cell (${Ri.join('×')}) does not match the propagation-vector supercell (${N.join('×')}).`);
+    throw new Error(`Magnetic cell ${Ri.join('×')} differs from the k supercell ${N.join('×')}.`);
   const basis=fn.directLatticeBasis(M);
   const cart=f=>fn.vecAdd(fn.vecAdd(fn.vecScale(basis.a,f[0]),fn.vecScale(basis.b,f[1])),fn.vecScale(basis.c,f[2]));
   const wrapd=v=>v-Math.round(v);
@@ -137,7 +137,7 @@ function individualSettingsFromMagneticModel(structure,model){
     });
   }
   const lost=model.atoms.filter((m,j)=>m.setting.enabled && !used.has(j));
-  if(lost.length) throw new Error(`${lost.length} magnetic atom(s) of the mCIF have no matching atom in the CIF (moved by more than 0.5 Å?).`);
+  if(lost.length) throw new Error(`${lost.length} mCIF magnetic atom(s) not in the CIF (moved > 0.5 Å?).`);
   return out;
 }
 
@@ -153,7 +153,7 @@ function generateP1McifForReview(){
     fn.setCifGeneratorMessage(`Generated ${cifState.lastGeneratedMcifName}: incommensurate superspace group ${result.superspaceGroup}, ${result.atomCount} atoms, ${result.magneticCount} magnetic. Review before Save or Set.`);
     return result;
   }
-  if(fn.selectedCifIsIncommensurate() && !fn.currentStructureForViewer()?.structure?.fromMcifParent) throw new Error("Incommensurate mCIF: choose the Incommensurate structure type to write it as a P1 superspace mCIF.");
+  if(fn.selectedCifIsIncommensurate() && !fn.currentStructureForViewer()?.structure?.fromMcifParent) throw new Error("Incommensurate mCIF: choose the type Incommensurate.");
   const generated=fn.buildGeneratedCif();
   const structure=generated.parsed;
   const displayed=fn.currentStructureForViewer()?.structure;
@@ -180,7 +180,7 @@ function generateP1McifForReview(){
   ])):null;
   const hasSpin=individualSettings ? Object.values(individualSettings).some(setting=>setting.enabled) :
     settings.some(setting=>setting.enabled);
-  if(!hasSpin) throw new Error("Enable at least one magnetic site in Structure editor → Spins before generating an mCIF.");
+  if(!hasSpin) throw new Error("Enable a spin (Structure editor → Spins) to generate an mCIF.");
   const q=fn.effectivePropagationVectorForStructure();
   const basis=fn.directLatticeBasis(structure.lattice);
   const output=exportCommensurateMcif({
@@ -195,7 +195,7 @@ function generateP1McifForReview(){
   if($("cifPreviewContext")) $("cifPreviewContext").textContent=`Generated file: ${cifState.lastGeneratedMcifName} (magnetic P1)`;
   fn.syncPreviewWithLoadedFile?.();
   fn.setCifGeneratedReady(true);
-  if(output.ambiguousSites) fn.setCifGeneratorMessage(`Warning: ${output.ambiguousSites} magnetic atom(s) lie on a node of cos(2πk·r) (k·r ≈ 1/4 or 3/4); their collinear sign is arbitrary for this k. Check the structure before Download or Set (use Sinusoidal, another k, or Manual spins if needed).`,true);
+  if(output.ambiguousSites) fn.setCifGeneratorMessage(`Warning: ${output.ambiguousSites} atom(s) at k·r ≈ 1/4, 3/4: collinear sign arbitrary.`,true);
   else fn.setCifGeneratorMessage(`Generated ${cifState.lastGeneratedMcifName}: magnetic P1, ${output.atomCount} atoms. Review before Save or Set.`);
   return output;
 }
@@ -212,7 +212,7 @@ function initializeUnifiedOutputActions(){
     const mcif=format.value==="mcif";
     const word=mcif?"mCIF":"CIF";
     const notice=$("cifMcifBnsNotice");
-    if(notice) notice.hidden=!mcif;
+    if(notice){ notice.classList.toggle('format-cif',!mcif); notice.setAttribute('aria-hidden',String(!mcif)); }
     generate.textContent=`Generate ${word}`;
     if($("cifOutputDownload")) $("cifOutputDownload").textContent=`Save ${word}`;
     if($("cifOutputSet")) $("cifOutputSet").textContent=`Set ${word}`;
@@ -226,6 +226,14 @@ function initializeUnifiedOutputActions(){
     update();
   });
   update();
+}
+// Output format chosen by the app (a file was loaded): as a choice of the
+// user, so that the buttons, the suffix and the saved choice follow.
+function setOutputFormat(value){
+  const format=$("cifOutputFormat");
+  if(!format || (value!=="cif" && value!=="mcif") || format.value===value) return;
+  format.value=value;
+  format.dispatchEvent(new Event("change"));
 }
 function initMcifGeneratorActions(){
   invalidateGeneratedMcif();
