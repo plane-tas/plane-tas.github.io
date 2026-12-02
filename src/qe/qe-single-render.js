@@ -4,7 +4,7 @@ import {dot} from '../core/tas-core.js';
 import {tasConvention} from '../core/tas-conventions.js';
 import {magneticSymbol} from './magnetic-symbols.js';
 import {qeMapTitle, qeDomainTitleAnnotation} from './qe-plot-title.js';
-import {braggPeakScale, magneticRatioText} from './bragg-intensity.js';
+import {braggPeakScale, magneticRatioText, NUCLEAR_COLOR, NUCLEAR_RIM, NUCLEAR_PEAK_SCALE, DARK_ANGLE_FILL} from './bragg-intensity.js';
 import {PLOT_FONTS} from '../core/plot-fonts.js';
 import {constantEOverlayTraces, insideAnyGrid, insideGrid, overlayDrawnFor, overlayKind, overlayValueText, qeColorbarSlots, updateDispersionSection} from './qe-dispersion-overlay.js';
 
@@ -44,7 +44,7 @@ function qeLegendKey(trace){
   // map, so one shared legend entry toggles it in both.
   if(name.startsWith('Accessible Q')) return 'Accessible Q';
   const bg=name.match(/^(BG\d+):/); if(bg) return bg[1];
-  if(/^Dark angle \((ki side|kf side|fixed)\)$/.test(name)) return name;
+  if(name==='Dark angle') return name;
   return trace.legendgroup || name || '';
 }
 function qeLegendSymbol(symbol,color){
@@ -116,7 +116,7 @@ function renderLegendInto(hostId,visibilityId,plotTraces){
     button.type='button';button.className='qe-legend-item';button.dataset.legendKey=key;
     button.title='Click to show/hide; double-click to isolate';
     button.setAttribute('aria-pressed',String(visibility.get(key)!==false));
-    const color=exemplar?.meta==='nuclear-legend' ? '#111'
+    const color=exemplar?.meta==='nuclear-legend' ? NUCLEAR_COLOR
       : (typeof exemplar?.marker?.color==='string' ? exemplar.marker.color
       : exemplar?.line?.color || exemplar?.fillcolor
       || exemplar?.colorscale?.[exemplar.colorscale.length-1]?.[1]
@@ -384,8 +384,8 @@ function renderSingle(cache,index=0){
     },
     {
       x:originG?[originG.x]:[null], y:originG?[originG.y]:[null], mode:"markers", name:"Nuclear Bragg peaks",
-      marker:cache.cifStructure ? {color:"white",size:initialMarkerSizes.nuclear,line:{color:"rgb(25,25,25)",width:1.3}}
-        : {color:"black",size:initialMarkerSizes.nuclear},
+      marker:cache.cifStructure ? {color:"white",size:initialMarkerSizes.nuclear,line:{color:NUCLEAR_RIM,width:1.3}}
+        : {color:NUCLEAR_COLOR,size:initialMarkerSizes.nuclear},
       hoverinfo:"skip",
       meta:"nuclear-legend",
       zorder:0
@@ -400,7 +400,7 @@ function renderSingle(cache,index=0){
       zorder:0,
       marker:cache.cifStructure ? {
         color:colorbarOnly?[0]:visibleGpoints.map(nuclearRelative),
-        colorscale:[[0,"rgb(255,255,255)"],[0.25,"rgb(205,205,205)"],[0.5,"rgb(150,150,150)"],[0.75,"rgb(85,85,85)"],[1,"rgb(0,0,0)"]],
+        colorscale:NUCLEAR_PEAK_SCALE,
         cmin:Number($("sfColorMinEntry")?.value ?? 0),cmax:Number($("sfColorMaxEntry")?.value ?? 1),
         showscale:true,
         colorbar:{title:{text:`|F<sub>N</sub>|${iSymbol} / max`,side:"right",font:{size:PLOT_FONTS.axis}},tickfont:{size:PLOT_FONTS.tick},thickness:16,len:nuclearBar.len,x:1.01,xanchor:"left",y:nuclearBar.y,
@@ -408,8 +408,8 @@ function renderSingle(cache,index=0){
         size:initialMarkerSizes.nuclear,
         // A dark rim keeps weak (near-white) peaks visible on any background
         // while the fill still encodes |F_N|².
-        line:{color:"rgb(25,25,25)",width:1.3}
-      } : {color:"black",size:initialMarkerSizes.nuclear},
+        line:{color:NUCLEAR_RIM,width:1.3}
+      } : {color:NUCLEAR_COLOR,size:initialMarkerSizes.nuclear},
       hovertext:colorbarOnly?['']:visibleGpoints.map(p=>{
         if(!p.label) return p.label;
         const lines=[p.label,peakHoverAngles(p)];
@@ -525,18 +525,12 @@ function renderSingle(cache,index=0){
     });
   }
   if(cache.addDark){
-    let fixedLegend=false, kfLegend=false, kiLegend=false;
-    for(const r of (cache.darkKI[i]||[])){
-      traces.push({x:r.map(p=>T(p)[0]),y:r.map(p=>T(p)[1]),fill:"toself",name:"Dark angle (ki side)",showlegend:!kiLegend,legendgroup:"dark-ki",mode:"lines",line:{width:0},fillcolor:"rgba(0,255,0,0.15)",hoverinfo:"skip"});
-      kiLegend=true;
-    }
-    for(const r of (cache.darkKF[i]||[])){
-      traces.push({x:r.map(p=>T(p)[0]),y:r.map(p=>T(p)[1]),fill:"toself",name:"Dark angle (kf side)",showlegend:!kfLegend,legendgroup:"dark-kf",mode:"lines",line:{width:0},fillcolor:"rgba(80,190,255,0.25)",hoverinfo:"skip"});
-      kfLegend=true;
-    }
-    for(const r of (cache.darkFixed[i]||[])){
-      traces.push({x:r.map(p=>T(p)[0]),y:r.map(p=>T(p)[1]),fill:"toself",name:"Dark angle (fixed)",showlegend:!fixedLegend,legendgroup:"dark-fixed",mode:"lines",line:{width:0},fillcolor:"rgba(0,0,255,0.15)",hoverinfo:"skip"});
-      fixedLegend=true;
+    // One kind on the Q-E maps (ki side, kf side and fixed alike: the beam
+    // is blocked); overlaps are darker.  The TAS geometry keeps them apart.
+    let darkLegend=false;
+    for(const r of darkPolygons(cache,i)){
+      traces.push({x:r.map(p=>T(p)[0]),y:r.map(p=>T(p)[1]),fill:"toself",name:"Dark angle",showlegend:!darkLegend,legendgroup:"dark",mode:"lines",line:{width:0},fillcolor:DARK_ANGLE_FILL,hoverinfo:"skip"});
+      darkLegend=true;
     }
   }
 
@@ -559,7 +553,7 @@ function renderSingle(cache,index=0){
   // independent of this map's energy slice. Drag it to move H, K, L.
   const geometryTarget=geometryTargetMarkerXY(cache);
   // Magenta: distinct from the accessible-Q yellow, the dark-angle green/blue,
-  // the red magnetic and black nuclear peaks, the purple path and BG colours.
+  // the red magnetic and blue nuclear peaks, the purple path and BG colours.
   traces.push({type:'scatter',mode:'markers',showlegend:true,meta:'qe-geometry-target',zorder:110,
     name:'Angle calculation point',
     x:geometryTarget?[geometryTarget[0]]:[null],y:geometryTarget?[geometryTarget[1]]:[null],

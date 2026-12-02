@@ -4,7 +4,7 @@ import {PI, add, clamp, deg2rad, norm, rad2deg, reciprocalVectors, scale} from '
 import {nuclearExtinctionThreshold, nuclearStructureFactorSquared} from '../cif/cif-structure.js';
 import {qeMapTitle, qeTitleLayout} from './qe-plot-title.js';
 import {PLOT_FONTS} from '../core/plot-fonts.js';
-import {magneticRatioText} from './bragg-intensity.js';
+import {magneticRatioText, NUCLEAR_COLOR} from './bragg-intensity.js';
 import {installDoubleClickReset} from '../core/plot-events.js';
 
 export function createPowder(deps){
@@ -207,7 +207,7 @@ const barnText=v=>{ const a=Math.abs(v); return (a!==0 && (a>=1e5 || a<1e-3)) ? 
 // Bragg lines are coloured here from the same scale as their colorbar.  The
 // scales start at a light grey / light red (not white) so weak lines stay
 // visible.
-const NUCLEAR_LINE_SCALE=[[0,[220,220,220]],[0.25,[175,175,175]],[0.5,[125,125,125]],[0.75,[65,65,65]],[1,[0,0,0]]];
+const NUCLEAR_LINE_SCALE=[[0,[198,219,239]],[0.25,[140,190,225]],[0.5,[80,150,205]],[0.75,[33,113,181]],[1,[8,48,107]]];
 const MAGNETIC_LINE_SCALE=[[0,[255,215,215]],[0.25,[250,160,160]],[0.5,[238,100,100]],[0.75,[212,40,40]],[1,[170,0,0]]];
 const plotlyScale=scale=>scale.map(([t,c])=>[t,`rgb(${c.join(',')})`]);
 // Line colours cannot vary inside one Plotly line trace.  Rounding the
@@ -258,7 +258,7 @@ function drawPowder(state){
   if(nuclearGroups.length){
     const cmin=peakScale('sfColorMinEntry',0), cmax=peakScale('sfColorMaxEntry',1);
     traces.push({x:[null],y:[null],mode:"lines",name:"Nuclear Bragg peaks",legendgroup:"powder-nuclear",
-      showlegend:true,legendrank:10,line:{color:"black",width:1.25},hoverinfo:"skip"});
+      showlegend:true,legendrank:10,line:{color:NUCLEAR_COLOR,width:1.25},hoverinfo:"skip"});
     const lines=new LineBins();
     for(const group of nuclearGroups){
       const relative=nuclearMax>0 ? group.intensity/nuclearMax : 0;
@@ -271,7 +271,7 @@ function drawPowder(state){
         group.line={x:[],y:[],customdata:[]};
         appendPowderBraggLine(group.line,group.q,hw,details);
       }
-      lines.add(nuclearShaded?scaleColor(NUCLEAR_LINE_SCALE,relative,cmin,cmax):"black","solid",group.line);
+      lines.add(nuclearShaded?scaleColor(NUCLEAR_LINE_SCALE,relative,cmin,cmax):NUCLEAR_COLOR,"solid",group.line);
     }
     for(const {color,dash,data} of lines.list()){
       traces.push({...data,mode:"lines",name:"Nuclear Bragg peaks",legendgroup:"powder-nuclear",showlegend:false,

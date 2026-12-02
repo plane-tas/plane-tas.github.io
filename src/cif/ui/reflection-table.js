@@ -4,6 +4,7 @@
 //          I = Mult·|F|^2 / (sinθ sin2θ) — the powder Lorentz factor is always applied.
 // Unpolarized neutrons: nuclear and magnetic intensities add without interference.
 // Part of the CIF/Structure UI (see ../cif-ui.js for how the parts are wired).
+import {NUCLEAR_COLOR} from '../../qe/bragg-intensity.js';
 import {PLOT_FONTS} from '../../core/plot-fonts.js';
 import {downloadText} from '../../core/download.js';
 import {csvNameFromEntry, syncCsvNameTemplate} from '../../core/csv-name.js';
@@ -373,10 +374,11 @@ function renderReflectionPowderPlot(){
   // Every peak outside the displayed 2θ range: nothing to draw or save (not
   // an empty frame with an all-zero pattern behind Save CSV).
   if(!hasN && !hasM){ setPowderPattern(null); window.Plotly.purge(plot); plot.textContent='No powder reflections in the selected range.'; return; }
-  // Patterns: total (N + M), nuclear and magnetic, overlaid.
+  // Patterns: total (N + M), nuclear and magnetic, overlaid.  Nuclear blue
+  // and magnetic red, as on the Q-E maps; the total green.
   const traces=[];
-  if(hasN && hasM) traces.push({x:xs,y:shown(yT),type:'scatter',mode:'lines',name:'N + M',line:{width:2,color:'#1f4e8c'},hovertemplate:hover('I')});
-  if(hasN) traces.push({x:xs,y:shown(yN),type:'scatter',mode:'lines',name:'N',line:{width:1.4,color:'#2e7d32'},hovertemplate:hover('I_N')});
+  if(hasN && hasM) traces.push({x:xs,y:shown(yT),type:'scatter',mode:'lines',name:'N + M',line:{width:2,color:'#2e7d32'},hovertemplate:hover('I')});
+  if(hasN) traces.push({x:xs,y:shown(yN),type:'scatter',mode:'lines',name:'N',line:{width:1.4,color:NUCLEAR_COLOR},hovertemplate:hover('I_N')});
   if(hasM) traces.push({x:xs,y:shown(yM),type:'scatter',mode:'lines',name:'M',line:{width:1.4,color:'#c62828'},hovertemplate:hover('I_M')});
   // Peak ticks in a strip below the pattern (works for linear and log axes).
   // Hover: indices, multiplicity and the position on the selected x axis.
@@ -389,7 +391,7 @@ function renderReflectionPowderPlot(){
   setPowderPattern({tth,yN,yM,yT,lambda,uvw,
     peaksN:[...tickN].sort((a,b)=>a.twoTheta-b.twoTheta),
     peaksM:[...tickM].sort((a,b)=>a.twoTheta-b.twoTheta)});
-  if(tickN.length) traces.push(tick(tickN,tickM.length?0.7:0.5,'Nuclear peaks','#2e7d32'));
+  if(tickN.length) traces.push(tick(tickN,tickM.length?0.7:0.5,'Nuclear peaks',NUCLEAR_COLOR));
   if(tickM.length) traces.push(tick(tickM,tickN.length?0.3:0.5,'Magnetic peaks','#c62828'));
   // View restored by a double-click (the current calculation's range).
   const xView=axis==='d' ? null : [0,conv(t1)];

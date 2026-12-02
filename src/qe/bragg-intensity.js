@@ -1,3 +1,11 @@
+// Colours of the Q-E maps (Constant E, Q vector–E and powder maps, their
+// legends and colorbars): nuclear peaks blue (white to blue with |F_N|²,
+// as the magnetic peaks white to red), dark angles grey.
+export const NUCLEAR_COLOR='rgb(33,113,181)';
+export const NUCLEAR_RIM='rgb(8,38,85)';
+export const NUCLEAR_PEAK_SCALE=[[0,'rgb(255,255,255)'],[0.25,'rgb(198,219,239)'],[0.5,'rgb(107,174,214)'],[0.75,'rgb(33,113,181)'],[1,'rgb(8,48,107)']];
+export const DARK_ANGLE_FILL='rgba(60,60,60,0.25)';
+
 // Bragg peak shading shared by the Constant E map and the Q vector–E map:
 // I = |F|² L with the single-crystal (ω scan) Lorentz factor L = 1/sin 2θ at
 // the elastic wave vector of the fixed energy (or L = 1), each relative to

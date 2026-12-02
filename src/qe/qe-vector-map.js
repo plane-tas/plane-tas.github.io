@@ -1,6 +1,6 @@
 import {qeMapTitle, qeTitleLayout} from './qe-plot-title.js';
 import {PLOT_FONTS} from '../core/plot-fonts.js';
-import {braggPeakScale} from './bragg-intensity.js';
+import {braggPeakScale, NUCLEAR_COLOR, NUCLEAR_RIM, NUCLEAR_PEAK_SCALE, DARK_ANGLE_FILL} from './bragg-intensity.js';
 import {magneticSymbol} from './magnetic-symbols.js';
 import {overlayDrawnFor, overlayValueText, qeColorbarSlots, vectorOverlayTraces} from './qe-dispersion-overlay.js';
 import {bindOncePerRegistry, installDoubleClickReset} from '../core/plot-events.js';
@@ -270,14 +270,15 @@ function addPathBraggTraces(cache,traces,paths,xScale){
   const peakAngles=typeof singleMapBraggHoverAngles==='function' ? singleMapBraggHoverAngles(cache,0) : ()=>'';
   const legendTraces=[], dataTraces=[];
 
-  // Nuclear: black circles without a CIF; |F_N|² shading and colorbar with one.
+  // Nuclear: blue circles without a CIF; |F_N|² shading (white to blue) and
+  // colorbar with one.
   // With a CIF the colorbar stays even when no peak is on the path (Plotly
   // drops the colorbar of an empty trace, so carry one unplotted point).
   if(nuclear.length || originG.length || hasCif){
     const onlyBar=!nuclear.length;
     legendTraces.push({x:originG.length?originG.map(o=>o.x):[null],y:originG.length?originG.map(()=>0):[null],mode:'markers',name:'Nuclear Bragg peaks',
       cliponaxis:false,
-      marker:hasCif ? {color:'white',size:sizes.nuclear,line:{color:'rgb(25,25,25)',width:1.3}} : {color:'black',size:sizes.nuclear},
+      marker:hasCif ? {color:'white',size:sizes.nuclear,line:{color:NUCLEAR_RIM,width:1.3}} : {color:NUCLEAR_COLOR,size:sizes.nuclear},
       hoverinfo:'skip',meta:'nuclear-legend'});
     const sfMin=entry('sfColorMinEntry',0), sfMax=entry('sfColorMaxEntry',1);
     dataTraces.push({
@@ -286,11 +287,11 @@ function addPathBraggTraces(cache,traces,paths,xScale){
       cliponaxis:false,
       marker:hasCif ? {
         color:onlyBar?[0]:nuclear.map(o=>nuclearRelative(o.p)),
-        colorscale:[[0,'rgb(255,255,255)'],[0.25,'rgb(205,205,205)'],[0.5,'rgb(150,150,150)'],[0.75,'rgb(85,85,85)'],[1,'rgb(0,0,0)']],
+        colorscale:NUCLEAR_PEAK_SCALE,
         cmin:sfMin,cmax:sfMax,showscale:true,
         colorbar:colorbar(`|F<sub>N</sub>|${iSymbol} / max`,nuclearBar,sfMin,sfMax),
-        size:sizes.nuclear,line:{color:'rgb(25,25,25)',width:1.3}
-      } : {color:'black',size:sizes.nuclear},
+        size:sizes.nuclear,line:{color:NUCLEAR_RIM,width:1.3}
+      } : {color:NUCLEAR_COLOR,size:sizes.nuclear},
       hovertext:onlyBar?['']:nuclear.map(({p})=>{
         // The origin has no label and no hover text (as on the Constant E map).
         if(!p.label) return '';
@@ -549,11 +550,7 @@ function renderQEVectorMap(cache){
         const hkl=sample.hkl;
         let status='';
         if(inKi || inKf || inFixed){
-          const labels=[];
-          if(inKi) labels.push('dark angle: ki side');
-          if(inKf) labels.push('dark angle: kf side');
-          if(inFixed) labels.push('dark angle: fixed');
-          status=`<br>${labels.join(', ')}`;
+          status='<br>dark angle';
         }
         hrow.push({head:`HKL = (${hkl.map(v=>v.toFixed(3)).join(', ')})`,hw:`<br>ħω = ${cache.hwList[i].toFixed(2)} meV`,status,hkl,geometric,dark:inKi || inKf || inFixed});
       }
@@ -652,9 +649,8 @@ function renderQEVectorMap(cache){
       }
     }
 
-    addDarkOverlay(darkKiZ,'Dark angle (ki side)','rgba(0,255,0,0.15)',20);
-    addDarkOverlay(darkKfZ,'Dark angle (kf side)','rgba(80,190,255,0.25)',21);
-    addDarkOverlay(darkFixedZ,'Dark angle (fixed)','rgba(0,0,255,0.15)',22);
+    // One kind on the Q-E maps (ki side, kf side and fixed alike).
+    addDarkOverlay(darkKiZ.map((row,r)=>row.map((v,c)=>v===1 || darkKfZ[r][c]===1 || darkFixedZ[r][c]===1 ? 1 : null)),'Dark angle',DARK_ANGLE_FILL,20);
 
     // Bragg peaks on the path, drawn at ħω = 0 like the Constant E map
     // (same marker shapes, colours, colorbars and scale entries).
