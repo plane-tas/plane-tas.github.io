@@ -331,7 +331,17 @@ function dispersionContourPieces(cache,hw,Q){
 // of Accessible Q.
 // Nothing to colour (ħω outside the slice, or every point below I min):
 // the colorbar alone, so that it stays while ħω moves.
-function convolutionHeatmap(cache,hw,s,bar,region){
+// Inside any of the polygons (the dark angles of a slice), for the grid
+// xs × ys: each polygon on its own, then together.
+export function insideAnyGrid(polygons,xs,ys){
+  const out=new Uint8Array(xs.length*ys.length);
+  for(const poly of polygons||[]){
+    const m=insideGrid(poly,xs,ys);
+    for(let k=0;k<m.length;k++) if(m[k]) out[k]=1;
+  }
+  return out;
+}
+function convolutionHeatmap(cache,hw,s,bar,region,dark){
   const V=state.volume, basis=planeBasis(cache), label=volumeLabel();
   const barOnly=()=>[colorbarTrace(label,bar,s)];
   if(!(Math.abs(basis.det)>1e-12)) return barOnly();
@@ -350,12 +360,14 @@ function convolutionHeatmap(cache,hw,s,bar,region){
   const d=Math.max(x1-x0,y1-y0)/300;
   const nx=Math.max(2,Math.ceil((x1-x0)/d)+1), ny=Math.max(2,Math.ceil((y1-y0)/d)+1);
   const xs=Array.from({length:nx},(_,i)=>x0+(x1-x0)*i/(nx-1)), ys=Array.from({length:ny},(_,j)=>y0+(y1-y0)*j/(ny-1));
-  const inside=insideGrid(region,xs,ys);
+  // Accessible, and not in a dark angle (the beam is blocked there: the
+  // dark angle keeps its own colour, not mixed with the map).
+  const inside=insideGrid(region,xs,ys), blocked=insideAnyGrid(dark,xs,ys);
   const z=[];
   ys.forEach((y,j)=>{
     const zr=[];
     xs.forEach((x,i)=>{
-      if(!inside[j*nx+i]){ zr.push(null); return; }
+      if(!inside[j*nx+i] || blocked[j*nx+i]){ zr.push(null); return; }
       const [a,b]=basis.uv(x,y);
       const v=volumeAt(a,b,be.lo,be.t);
       zr.push(Number.isFinite(v) && (s.all || v>=s.min) ? s.c(Math.min(v,s.max)) : null);
@@ -369,7 +381,8 @@ function convolutionHeatmap(cache,hw,s,bar,region){
 }
 // Traces for the Constant E map at ħω (inserted above Accessible Q);
 // region: the Accessible Q polygon of this ħω (the colour map is cut to it).
-export function constantEOverlayTraces(cache,hw,Q,bar,region){
+// dark: the dark-angle polygons of this ħω (left uncoloured).
+export function constantEOverlayTraces(cache,hw,Q,bar,region,dark=[]){
   if(!overlayDrawnFor(cache)) return [];
   const s=attenuation() ? tScale() : scale();
   try{
@@ -377,7 +390,7 @@ export function constantEOverlayTraces(cache,hw,Q,bar,region){
       const pieces=dispersionContourPieces(cache,hw,Q);
       return [...colouredLineTraces(pieces,s,'S / max'),colorbarTrace('S / max',bar,s)];
     }
-    return convolutionHeatmap(cache,hw,s,bar,region);
+    return convolutionHeatmap(cache,hw,s,bar,region,dark);
   }catch(err){ console.warn('Dispersion overlay:',err); return []; }
 }
 

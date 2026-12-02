@@ -555,7 +555,7 @@ function renderQEVectorMap(cache){
           if(inFixed) labels.push('dark angle: fixed');
           status=`<br>${labels.join(', ')}`;
         }
-        hrow.push({head:`HKL = (${hkl.map(v=>v.toFixed(3)).join(', ')})`,hw:`<br>ħω = ${cache.hwList[i].toFixed(2)} meV`,status,hkl,geometric});
+        hrow.push({head:`HKL = (${hkl.map(v=>v.toFixed(3)).join(', ')})`,hw:`<br>ħω = ${cache.hwList[i].toFixed(2)} meV`,status,hkl,geometric,dark:inKi || inKf || inFixed});
       }
       z.push(row); darkKiZ.push(kiRow); darkKfZ.push(kfRow); darkFixedZ.push(fixedRow); hover.push(hrow);
     }
@@ -569,7 +569,7 @@ function renderQEVectorMap(cache){
         if(!(full && c.geometric)) return `${c.head}${c.hw}${c.status}`;
         // HKL, Q, ħω, angles, value (Q belongs with HKL).
         const m=String(anglesText({label:'HKL',hkl:c.hkl})||'').match(/^(Q = [^<]*)<br>([\s\S]*)$/);
-        const lines=[m ? m[1] : '',c.hw.replace(/^<br>/,''),m ? m[2] : anglesText({label:'HKL',hkl:c.hkl}),overlayValueText(cache,c.hkl,cache.hwList[i])];
+        const lines=[m ? m[1] : '',c.hw.replace(/^<br>/,''),m ? m[2] : anglesText({label:'HKL',hkl:c.hkl}),c.dark ? '' : overlayValueText(cache,c.hkl,cache.hwList[i])];
         return `${c.head}${lines.filter(Boolean).map(t=>`<br>${t}`).join('')}${c.status}`;
       });
     });
@@ -588,7 +588,9 @@ function renderQEVectorMap(cache){
     if(overlayDrawnFor(cache)){
       const {magneticIntensity}=braggPeakScale(cache,true);
       const bars=qeColorbarSlots({nuclear:!!cache.cifStructure,magnetic:magneticIntensity,overlay:true});
-      traces.splice(1,0,...vectorOverlayTraces(cache,samples,bars.overlay,z));
+      // Coloured where accessible and not in a dark angle.
+      const usable=z.map((row,r)=>row.map((v,c)=>v===1 && darkKiZ[r][c]!==1 && darkKfZ[r][c]!==1 && darkFixedZ[r][c]!==1 ? 1 : 0));
+      traces.splice(1,0,...vectorOverlayTraces(cache,samples,bars.overlay,usable));
     }
     const addDarkOverlay=(mask,name,color,legendrank)=>{
       if(!mask.some(row=>row.some(v=>v===1))) return;

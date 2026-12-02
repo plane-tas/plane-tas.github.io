@@ -6,7 +6,7 @@ import {magneticSymbol} from './magnetic-symbols.js';
 import {qeMapTitle, qeDomainTitleAnnotation} from './qe-plot-title.js';
 import {braggPeakScale, magneticRatioText} from './bragg-intensity.js';
 import {PLOT_FONTS} from '../core/plot-fonts.js';
-import {constantEOverlayTraces, insideGrid, overlayDrawnFor, overlayKind, overlayValueText, qeColorbarSlots, updateDispersionSection} from './qe-dispersion-overlay.js';
+import {constantEOverlayTraces, insideAnyGrid, insideGrid, overlayDrawnFor, overlayKind, overlayValueText, qeColorbarSlots, updateDispersionSection} from './qe-dispersion-overlay.js';
 
 export function createQESingleRender(deps){
   const {
@@ -282,6 +282,11 @@ function splitQLine(text){
   const m=String(text||'').match(/^(Q = [^<]*)<br>([\s\S]*)$/);
   return m ? [m[1],m[2]] : ['',String(text||'')];
 }
+// The dark-angle polygons of slice i (none when dark angles are off).
+function darkPolygons(cache,i){
+  if(!cache.addDark) return [];
+  return [...(cache.darkKI?.[i]||[]),...(cache.darkKF?.[i]||[]),...(cache.darkFixed?.[i]||[])];
+}
 function accessibleHoverTraces(cache,i,region,anglesText){
   const pts=(region||[]).filter(p=>p && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])));
   if(pts.length<3) return [];
@@ -290,7 +295,7 @@ function accessibleHoverTraces(cache,i,region,anglesText){
   const d=Math.max(x1-x0,y1-y0)/120;
   if(!(d>0)) return [];
   const xs=Array.from({length:Math.ceil((x1-x0)/d)+1},(_,k)=>x0+k*d), ys=Array.from({length:Math.ceil((y1-y0)/d)+1},(_,k)=>y0+k*d);
-  const inside=insideGrid(region,xs,ys), hw=cache.hwList[i];
+  const inside=insideGrid(region,xs,ys), hw=cache.hwList[i], blocked=insideAnyGrid(darkPolygons(cache,i),xs,ys);
   const W=cache.fourCircle && cache.Whkl ? cache.Whkl.map(w=>w*(cache.layerW||0)) : [0,0,0];
   const fmt=v=>(Math.abs(v)<5e-4 ? 0 : v).toFixed(3);
   const z=[], text=[];
@@ -301,7 +306,9 @@ function accessibleHoverTraces(cache,i,region,anglesText){
       const [u,v]=qePhysicalRluCoordinates(cache,[x,y]);
       const hkl=cache.U.map((c,n)=>c*u+cache.V[n]*v+W[n]);
       const [qLine,angles]=splitQLine(anglesText({label:'HKL',hkl}));
-      const lines=[`HKL = (${hkl.map(fmt).join(', ')})`,qLine,`ħω = ${hw.toFixed(2)} meV`,angles,overlayValueText(cache,hkl,hw)];
+      // (No value of a slice in a dark angle: it is not coloured there.)
+      const value=blocked[j*xs.length+k] ? '' : overlayValueText(cache,hkl,hw);
+      const lines=[`HKL = (${hkl.map(fmt).join(', ')})`,qLine,`ħω = ${hw.toFixed(2)} meV`,angles,value];
       zr.push(1); tr.push(lines.filter(Boolean).join('<br>'));
     });
     z.push(zr); text.push(tr);
@@ -576,7 +583,7 @@ function renderSingle(cache,index=0){
   }
 
   // Sample › Dispersion: above Accessible Q, below everything else.
-  if(overlayShown) traces.splice(1,0,...constantEOverlayTraces(cache,cache.hwList[i],QplotX,bars.overlay,rawBoundary));
+  if(overlayShown) traces.splice(1,0,...constantEOverlayTraces(cache,cache.hwList[i],QplotX,bars.overlay,rawBoundary,darkPolygons(cache,i)));
   // Hover anywhere in Accessible Q (below the colour maps, which take none):
   // an empty trace now, filled just after the map is drawn (the motor angles
   // of the grid take longer than the map itself; while the ħω slider moves,
