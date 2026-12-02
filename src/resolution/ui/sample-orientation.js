@@ -72,8 +72,10 @@ export function installSampleOrientation(ctx){
     }
     // Faces back to front, shaded by the angle to the view.
     faces.map(f=>({...f,d:f.p.reduce((s,p)=>s+depth(p),0)/f.p.length})).sort((a,b)=>a.d-b.d).forEach(f=>{
-      const lit=0.55+0.45*Math.abs(dot(f.n,cam.c)), c=[150,180,215].map(x=>Math.round(x*lit+255*(1-lit)*0.25));
-      svg.appendChild(el('polygon',{points:pts(f.p),fill:`rgb(${c})`,'fill-opacity':'0.75',stroke:f.side ? `rgb(${c})` : '#5a6f86','stroke-width':f.side ? '0.6' : '0.8','stroke-linejoin':'round'}));
+      // The yellow of Accessible Q (the axes keep red, green and blue), the
+      // edges in a darker gold.
+      const lit=0.55+0.45*Math.abs(dot(f.n,cam.c)), c=[255,238,170].map(x=>Math.round(x*lit+255*(1-lit)*0.25));
+      svg.appendChild(el('polygon',{points:pts(f.p),fill:`rgb(${c})`,'fill-opacity':'0.75',stroke:f.side ? `rgb(${c})` : '#b8961e','stroke-width':f.side ? '0.6' : '1.3','stroke-linejoin':'round'}));
     });
     // Axes X (U), Y, Z (W) and V.
     // An arrow from the origin; the label beyond its tip, or beside it
@@ -116,7 +118,7 @@ export function installSampleOrientation(ctx){
     const dirColor='#000';
     arrow(axis,1.05,dirColor,'',{side:true});
     const arc=(f,n)=>pts(Array.from({length:n+1},(_,i)=>f(i/n)));
-    const r=0.36;
+    const r=0.55;
     // θ and φ: thick arcs and large bold labels in the colour of the
     // direction, with a white halo so they stay legible over the shape.
     const angleLabel=(m,text)=>svg.appendChild(el('text',{x:m[0],y:m[1]+5,'text-anchor':'middle','font-size':'15','font-weight':'700',
