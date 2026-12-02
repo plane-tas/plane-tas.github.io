@@ -775,6 +775,15 @@ $("geomToResolution")?.addEventListener("click",()=>{
   saveGlobalUIState?.();
   scheduleRecalc();
 });
+// Toolbox › Neutron Attenuation → Resolution › Absorption (the transmission
+// with the sample shape and orientation).
+$("absorptionToResolution")?.addEventListener("click",()=>{
+  const tab=$("resolutionTabCorrection");
+  if(!tab || tab.disabled) return;
+  setActiveTab("resolution");
+  tab.click();
+  saveGlobalUIState?.();
+});
 // The reverse: Resolution point (H, K, L, ħω) → Angle calculation & TAS
 // geometry (Single mode) in the Q-E tab.
 $("resolutionToGeometry")?.addEventListener("click",()=>{
