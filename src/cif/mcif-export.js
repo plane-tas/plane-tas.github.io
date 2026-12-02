@@ -28,7 +28,7 @@ function parseLinear(expr){
   for(const term of terms){
     const m=term.match(/[xyz]/);
     if(m){const i='xyz'.indexOf(m[0]);const c=term.replace(m[0],''); R[i]+=c===''?1:c==='-'?-1:parseNumber(c);}
-    else t+=parseNumber(term);
+    else t+=parseNumber(term.replace(/(\d)t$/,'$1'));   // '2/3t': a translation written with a trailing t
   }
   if(![...R,t].every(Number.isFinite))throw new Error(`Invalid symmetry expression: ${expr}`);
   return {R,t};

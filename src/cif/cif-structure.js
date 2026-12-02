@@ -157,7 +157,9 @@ function evalSymComponent(expr,xyz){
   let out=0;
   for(const raw of s.split('+').filter(Boolean)){
     const m=raw.match(/[xyz]/);
-    if(!m){ const c=rationalNumber(raw); if(!Number.isFinite(c)) throw new Error(`Unsupported CIF symmetry term: ${raw}`); out+=c; continue; }
+    // A translation may carry a trailing 't' (e.g. '2/3t' for the centring
+    // translations written by some programs): the number is the translation.
+    if(!m){ const c=rationalNumber(raw.replace(/(\d)t$/,'$1')); if(!Number.isFinite(c)) throw new Error(`Unsupported CIF symmetry term: ${raw}`); out+=c; continue; }
     const v=m[0], idx={x:0,y:1,z:2}[v];
     let coeffText=raw.replace(v,'');
     const coeff=rationalNumber(coeffText);
