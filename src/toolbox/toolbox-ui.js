@@ -21,6 +21,7 @@ export function createToolboxUI({
   const {
     ensureExtendedToolboxUI,
     setToolboxFrom,
+    setToolboxFromInstrument,
     initializeS2Conversion,
     syncAbsorptionBeamFromInstrument,
     syncAbsorptionBeamFrom,
@@ -46,6 +47,7 @@ export function createToolboxUI({
     for(const id of ['toolLambda','toolEnergy','toolK','toolTHz','toolTemp','toolCm','toolVelocity','toolMass','toolField','toolJ','toolCal']){
       $(id)?.addEventListener('input',()=>setToolboxFrom(id));
     }
+    $('toolFromInstrument')?.addEventListener('click',setToolboxFromInstrument);
 
     $('absorptionThickness')?.addEventListener('input',()=>{
       const slider=$('absorptionThicknessSlider');
@@ -116,10 +118,11 @@ export function createToolboxUI({
       field.value=formatAbsorptionNumber(v,3);
       updateAbsorptionCalculator();
     });
-    $('energy')?.addEventListener('input',()=>{ syncAbsorptionBeamFromInstrument(); updateAbsorptionCalculator(); });
-    for(const id of ['energy','energyMode','instrument']){
-      $(id)?.addEventListener('change',()=>{ syncAbsorptionBeamFromInstrument(); updateAbsorptionCalculator(); });
-    }
+    // A change event (no listener of its own) lets the saved state follow.
+    $('absorptionFromInstrument')?.addEventListener('click',()=>{
+      syncAbsorptionBeamFromInstrument(); updateAbsorptionCalculator();
+      $('absorptionEnergy')?.dispatchEvent(new Event('change',{bubbles:true}));
+    });
 
     // Plotly's SVG can keep an old pixel width if the attenuation card changes
     // width during a narrow-to-wide layout transition. Watch the actual card,
@@ -148,7 +151,8 @@ export function createToolboxUI({
       attenuationResizeObserver.observe(attenuationCard);
     }
 
-    syncAbsorptionBeamFromInstrument();
+    // Restored values win; an empty beam starts from the instrument.
+    if(!(Number($('absorptionEnergy')?.value)>0)) syncAbsorptionBeamFromInstrument();
     setAbsorptionInputMode();
     setToolboxFrom('toolLambda');
   }

@@ -10,13 +10,14 @@
   }
 }
 
-.s2-conversion-grid input,.s2-conversion-grid select{width:100%;}
 
 /* Stable Toolbox / CIF Generator UI transplant */
 .harmonic-table>div{font-weight:var(--table-head-weight);color:var(--table-head-color);background:var(--table-head-bg)}
 .toolbox-card{width:100%}
 .toolbox-grid{grid-template-columns:repeat(7,minmax(0,1fr));gap:calc(10px * var(--tas-density));align-items:end}
 .toolbox-grid input[type=number]{width:100%;min-width:0;max-width:none}
+/* Unit conversion: From instrument has the height of the entry boxes. */
+#toolFromInstrument{white-space:nowrap;margin:0;min-height:0;line-height:1.3;padding-block:calc(6px * var(--tas-density))}
 .absorption-card{margin-top:calc(16px * var(--tas-density))}
 .absorption-table-wrap{margin-top:calc(12px * var(--tas-density));overflow:auto;max-height:calc(320px * var(--tas-density));border:calc(1px * var(--tas-density)) solid #d7d7d7;border-radius:calc(6px * var(--tas-density))}
 .absorption-table thead th{position:sticky;top:0;background:var(--table-head-bg);color:var(--table-head-color);font-weight:var(--table-head-weight);z-index:1;border:calc(1px * var(--tas-density)) solid #bdbdbd!important}
@@ -191,17 +192,6 @@
   .absorption-summary-cards>.absorption-summary-card{grid-column:1!important}
 }
 
-/* Responsive field groups, no forced six-column scrolling. */
-.s2-conversion-card{min-width:0;max-width:100%;overflow:visible}
-.s2-conversion-grid{
-  min-width:0!important;
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(170px * var(--tas-density))),1fr))!important;
-  gap:calc(10px * var(--tas-density));
-}
-.s2-conversion-grid>label,.s2-conversion-grid input,.s2-conversion-grid select{min-width:0;max-width:100%;box-sizing:border-box}
-.s2-conversion-grid>label{display:grid;gap:calc(5px * var(--tas-density))}
-
 /* Keep mode and CIF filename in separate, shrinkable grid items. */
 .absorption-source-row{
   display:grid;
@@ -245,6 +235,9 @@
   display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
   gap:calc(10px * var(--tas-density))!important;min-width:0;margin-bottom:calc(10px * var(--tas-density));
 }
+/* E, λ, k and From instrument. */
+#toolboxAttenuationPane .absorption-beam-controls{grid-template-columns:repeat(3,minmax(0,1fr)) auto!important;align-items:end}
+#toolboxAttenuationPane #absorptionFromInstrument{white-space:nowrap;margin:0;min-height:0;line-height:1.35;padding-block:calc(6px * var(--tas-density))}
 #toolboxAttenuationPane .absorption-thickness-control>label,
 #toolboxAttenuationPane .absorption-beam-controls>label{
   min-width:0;width:100%;max-width:none;justify-self:stretch;display:grid;gap:calc(5px * var(--tas-density));
@@ -391,52 +384,41 @@
 #toolboxUnitPane .harmonic-table > output,
 #toolboxUnitPane .harmonic-table > strong{font-size:inherit!important;line-height:1.35;}
 
-/* S2 conversion: remove the 6-column squeeze of the neutron beam input.
-   Both labels and their nested value/unit/default controls remain readable. */
+/* S2 conversion: Input above Result, one row each with the same columns:
+   Radiation, Source, Beam, value, 2θ, d (Result has no d). */
 #toolboxS2Pane{overflow:visible!important;}
-#toolboxS2Pane .s2-conversion-grid{
-  display:grid!important;
-  grid-template-columns:repeat(3,minmax(0,1fr))!important;
-  min-width:0!important;
-  gap:calc(14px * var(--tas-density));
-  align-items:start;
+#toolboxS2Pane .s2-conv-columns{
+  display:grid;grid-template-columns:minmax(0,1fr);
+  gap:calc(10px * var(--tas-density));min-width:0;
 }
-#toolboxS2Pane .s2-conversion-grid > label{
-  display:flex!important;
-  flex-direction:column;
-  gap:calc(5px * var(--tas-density));
-  min-width:0;
+#toolboxS2Pane .s2-conv-side{
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:calc(10px * var(--tas-density)) calc(12px * var(--tas-density));
+  align-items:end;min-width:0;margin:0;
+  padding:calc(6px * var(--tas-density)) calc(12px * var(--tas-density)) calc(12px * var(--tas-density));
+  border:calc(1px * var(--tas-density)) solid #d6dce3;border-radius:calc(8px * var(--tas-density));
 }
-#toolboxS2Pane .s2-beam-entry-row{
-  display:grid;
-  grid-template-columns:minmax(0,1fr) minmax(calc(65px * var(--tas-density)),.4fr);
-  gap:calc(6px * var(--tas-density));
-  align-items:center;
-  width:100%;
-  min-width:0;
-  margin-top:0;
+#toolboxS2Pane .s2-conv-side>legend{padding:0 calc(6px * var(--tas-density));font-size:var(--plane-tab-label-font);font-weight:600;color:#222}
+#toolboxS2Pane .s2-conv-side>label,
+#toolboxS2Pane .s2-conv-source-button{display:flex;flex-direction:column;gap:calc(5px * var(--tas-density));min-width:0}
+/* Source of a neutron beam: the caption and button take the place of the select. */
+#toolboxS2Pane .s2-conv-source-button{align-self:stretch;font-size:var(--plane-tab-label-font);line-height:1.35;color:#222}
+#toolboxS2Pane .s2-conv-source-button>button{flex:1 1 auto;white-space:nowrap;margin:0}
+#toolboxS2Pane .s2-conv-side>.hidden{display:none!important}
+#toolboxS2Pane .s2-conv-side :is(input,select){width:100%;min-width:0;max-width:100%;box-sizing:border-box;margin:0}
+/* The message line keeps its height and box whether or not it shows text. */
+#toolboxS2Pane .s2-conversion-info{
+  font-size:var(--plane-tab-warning-font)!important;line-height:1.45;min-height:1.45em;box-sizing:content-box;
+  padding:calc(6px * var(--tas-density)) calc(8px * var(--tas-density));
+  border:calc(1px * var(--tas-density)) solid transparent;border-radius:calc(5px * var(--tas-density));
 }
-#toolboxS2Pane .s2-beam-entry-row-neutron{
-  grid-template-columns:minmax(0,1fr) minmax(calc(65px * var(--tas-density)),.45fr) auto;
+#toolboxS2Pane .s2-conversion-info.warning{border-color:#e5c982}
+@media (max-width:900px){
+  #toolboxS2Pane .s2-conv-side{grid-template-columns:repeat(3,minmax(0,1fr));}
 }
-#toolboxS2Pane .s2-beam-entry-row :is(input,select){
-  width:100%!important;
-  min-width:0!important;
-  max-width:100%;
-  margin:0!important;
+@media (max-width:520px){
+  #toolboxS2Pane .s2-conv-side{grid-template-columns:repeat(2,minmax(0,1fr));}
 }
-#toolboxS2Pane .s2-set-default{
-  width:auto!important;
-  white-space:nowrap;
-  padding-inline:calc(7px * var(--tas-density));
-}
-@media (max-width:1250px){
-  #toolboxS2Pane .s2-conversion-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;}
-}
-@media (max-width:620px){
-  #toolboxS2Pane .s2-conversion-grid{grid-template-columns:minmax(0,1fr)!important;}
-}
-
 #toolboxAttenuationPane .absorption-summary-subgrid strong,
 #toolboxAttenuationPane .absorption-summary-value {
   font-size: max(13px, calc(17px * var(--tas-density))) !important;

@@ -127,8 +127,10 @@ export function createToolbox({
       table.style.gridTemplateColumns='max-content repeat(11,minmax(105px,1fr))';
       table.style.minWidth='1450px';
     }
+    // From instrument stays after the four entries added here.
+    const fromInstrument=$('toolFromInstrument');
+    if(fromInstrument) grid.appendChild(fromInstrument);
     bindHarmonicRowSelection();
-    ensureFlexibleS2Controls();
     const note=document.querySelector('#toolboxPanel .tool-note');
     if(note) note.textContent='Editing any one of λ, E, k, THz, K, cm⁻¹, velocity, mass, magnetic field, J, or cal updates all other values and the wavelength-multiple table.';
   }
@@ -172,12 +174,15 @@ export function createToolbox({
     if(Math.abs(v)>=1e6 || Math.abs(v)<1e-4) return v.toExponential(4);
     return String(Number(v.toPrecision(5)));
   }
-  function setToolboxFrom(kind){
+  // exact: a value given by the program (From instrument), shown rounded
+  // in its box while the others are computed from the exact value.
+  function setToolboxFrom(kind,exact){
     if(toolboxUpdating) return;
     toolboxUpdating=true;
     try{
       let lambda;
-      const value=Number($(kind).value);
+      if(exact!==undefined && $(kind)) $(kind).value=sig5(exact);
+      const value=exact!==undefined ? Number(exact) : Number($(kind).value);
       if(!Number.isFinite(value) || value<=0) return;
       if(kind==='toolLambda') lambda=value;
       else if(kind==='toolEnergy') lambda=Math.sqrt(NEUTRON_E_LAMBDA/value);
@@ -208,241 +213,162 @@ export function createToolbox({
     }finally{ toolboxUpdating=false; }
   }
 
-  // ==================== Toolbox: X-ray -> neutron S2 conversion ====================
-  const S2_NEUTRON_UNITS=[
-    ['lambda','Å'],
-    ['energy','meV'],
-    ['k','Å⁻¹'],
-    ['thz','THz'],
-    ['cm','cm⁻¹']
-  ];
-  const S2_XRAY_UNITS=[
-    ['lambda','Å'],
-    ['energy','meV'],
-    ['k','Å⁻¹'],
-    ['thz','THz'],
-    ['cm','cm⁻¹']
-  ];
-  // Photon relations for the X-ray beam.  Keep these separate from the
-  // neutron conversions above: E(lambda) and f(lambda) are different for
-  // photons and massive neutrons.
-  const XRAY_MEV_ANGSTROM=12398419.843320025; // E[meV] = hc/lambda (the same double as 12398419.843320026)
-  const XRAY_THz_ANGSTROM=2997924.58;         // f[THz] = c/lambda
-  const XRAY_CM1_ANGSTROM=1e8;                // wavenumber[cm^-1] = 1/lambda[cm]
-
-  function formatS2BeamNumber(value){
-    return sig5(value);
-  }
-
-  function neutronLambdaFromS2Value(value,unit){
-    const v=Number(value);
-    if(!(v>0)) return NaN;
-    if(unit==='energy') return Math.sqrt(NEUTRON_E_LAMBDA/v);
-    if(unit==='k') return 2*Math.PI/v;
-    if(unit==='thz') return Math.sqrt(NEUTRON_E_LAMBDA/(v*MEV_PER_THz));
-    if(unit==='cm') return Math.sqrt(NEUTRON_E_LAMBDA/(v/CM1_PER_MEV));
-    return v;
-  }
-
-  function neutronS2ValueFromLambda(lambda,unit){
-    const l=Number(lambda);
-    if(!(l>0)) return NaN;
-    const v=toolboxValues(l);
-    if(unit==='energy') return v.E;
-    if(unit==='k') return v.k;
-    if(unit==='thz') return v.thz;
-    if(unit==='cm') return v.cm;
-    return v.lambda;
-  }
-
-  function xrayLambdaFromS2Value(value,unit){
-    const v=Number(value);
-    if(!(v>0)) return NaN;
-    if(unit==='energy') return XRAY_MEV_ANGSTROM/v;
-    if(unit==='k') return 2*Math.PI/v;
-    if(unit==='thz') return XRAY_THz_ANGSTROM/v;
-    if(unit==='cm') return XRAY_CM1_ANGSTROM/v;
-    return v;
-  }
-
-  function xrayS2ValueFromLambda(lambdaA,unit){
-    const l=Number(lambdaA);
-    if(!(l>0)) return NaN;
-    if(unit==='energy') return XRAY_MEV_ANGSTROM/l;
-    if(unit==='k') return 2*Math.PI/l;
-    if(unit==='thz') return XRAY_THz_ANGSTROM/l;
-    if(unit==='cm') return XRAY_CM1_ANGSTROM/l;
-    return l;
-  }
-
-  function currentS2XrayLambdaA(){
-    return xrayLambdaFromS2Value($('s2ConvXrayLambda')?.value,$('s2ConvXrayUnit')?.value||'lambda');
-  }
-
-  function currentS2NeutronLambdaA(){
-    return neutronLambdaFromS2Value($('s2ConvNeutronLambda')?.value,$('s2ConvNeutronUnit')?.value||'lambda');
-  }
-
-  function setS2XrayLambdaA(lambdaA){
-    const field=$('s2ConvXrayLambda'), unit=$('s2ConvXrayUnit')?.value||'lambda';
-    if(field) field.value=formatS2BeamNumber(xrayS2ValueFromLambda(lambdaA,unit));
-  }
-
-  function setS2NeutronLambdaA(lambdaA){
-    const field=$('s2ConvNeutronLambda'), unit=$('s2ConvNeutronUnit')?.value||'lambda';
-    if(field) field.value=formatS2BeamNumber(neutronS2ValueFromLambda(lambdaA,unit));
-  }
-
-  function setS2NeutronDefaultFromInstrument(){
+  // Unit conversion from the fixed energy of the instrument.
+  function setToolboxFromInstrument(){
     const energy=num('energy');
     if(!(energy>0)) return;
-    setS2NeutronLambdaA(Math.sqrt(NEUTRON_E_LAMBDA/energy));
-    updateS2Conversion();
+    setToolboxFrom('toolEnergy',energy);
+    $('toolEnergy')?.dispatchEvent(new Event('change',{bubbles:true}));   // saved state follows
   }
 
-  function makeS2UnitSelect(id,items,defaultValue){
-    const select=document.createElement('select');
-    select.id=id;
-    select.className='s2-unit-select';
-    select.setAttribute('aria-label','Unit');
-    for(const [value,label] of items){
-      const option=document.createElement('option');
-      option.value=value; option.textContent=label;
-      select.appendChild(option);
-    }
-    select.value=defaultValue;
-    select.dataset.previousUnit=defaultValue;
-    return select;
+  // ==================== Toolbox: S2 conversion ====================
+  // Input (the measured beam, 2θ or d) and Result (the beam to convert to).
+  // Each side is X-ray or neutron; the beam is given as one quantity, the
+  // value box is labelled with its symbol and unit (as Fixed / value in the
+  // Instrument).  d is shared: 2θ(Input) and d are both entries, the one
+  // edited last drives the other; 2θ(Result) is computed.
+  const XRAY_KEV_ANGSTROM=12.398419843320026;   // E[keV] = hc/λ
+  const S2_QUANTITIES={
+    xray:[['lambda','Wavelength','λ (Å)'],['energy','Energy','E (keV)']],
+    neutron:[['lambda','Wavelength','λ (Å)'],['energy','Energy','E (meV)'],['k','Wavevector','k (Å⁻¹)']]
+  };
+  const s2Side=side=>({
+    radiation:$(`s2${side}Radiation`), source:$(`s2${side}Source`), quantity:$(`s2${side}Quantity`),
+    value:$(`s2${side}Value`), valueLabel:$(`s2${side}ValueLabel`), fromInstrument:$(`s2${side}FromInstrument`)
+  });
+  function s2LambdaFromValue(radiation,quantity,value){
+    const v=Number(value);
+    if(!(v>0)) return NaN;
+    if(quantity==='energy') return radiation==='xray' ? XRAY_KEV_ANGSTROM/v : Math.sqrt(NEUTRON_E_LAMBDA/v);
+    if(quantity==='k') return 2*Math.PI/v;
+    return v;
   }
-
-  function ensureFlexibleS2Controls(){
-    const xField=$('s2ConvXrayLambda'), nField=$('s2ConvNeutronLambda');
-    if(!xField || !nField) return;
-
-    const xLabel=xField.closest('label');
-    if(xLabel && !$('s2ConvXrayUnit')){
-      const unit=makeS2UnitSelect('s2ConvXrayUnit',S2_XRAY_UNITS,'lambda');
-      const row=document.createElement('div'); row.className='s2-beam-entry-row s2-beam-entry-row-xray';
-      xField.type='number'; xField.step='any'; xField.min='0';
-      row.append(xField,unit);
-      xLabel.replaceChildren(document.createTextNode('X-ray beam'),row);
-    }
-
-    const nLabel=nField.closest('label');
-    if(nLabel && !$('s2ConvNeutronUnit')){
-      const unit=makeS2UnitSelect('s2ConvNeutronUnit',S2_NEUTRON_UNITS,'lambda');
-      const button=document.createElement('button');
-      button.id='s2ConvNeutronDefault'; button.type='button'; button.textContent='Set default';
-      button.className='s2-set-default';
-      nField.readOnly=false; nField.type='number'; nField.step='any'; nField.min='0';
-      const row=document.createElement('div'); row.className='s2-beam-entry-row s2-beam-entry-row-neutron';
-      row.append(nField,unit,button);
-      nLabel.replaceChildren(document.createTextNode('Neutron beam'),row);
-    }
-
-    // The S2 input rows use the shared responsive styles in styles/.
-    // Avoid injecting fixed-width grid columns which collapse the neutron field
-    // when the toolbox is used in a narrower workspace.
+  function s2ValueFromLambda(radiation,quantity,lambda){
+    const l=Number(lambda);
+    if(!(l>0)) return NaN;
+    if(quantity==='energy') return radiation==='xray' ? XRAY_KEV_ANGSTROM/l : NEUTRON_E_LAMBDA/(l*l);
+    if(quantity==='k') return 2*Math.PI/l;
+    return l;
   }
-
+  function s2SideLambda(side){
+    const c=s2Side(side);
+    return s2LambdaFromValue(c.radiation?.value,c.quantity?.value,c.value?.value);
+  }
+  function setS2SideLambda(side,lambda){
+    const c=s2Side(side);
+    // 7 significant digits: an X-ray line (1.540593 Å) is shown in full.
+    if(c.value && lambda>0) c.value.value=String(Number(s2ValueFromLambda(c.radiation.value,c.quantity.value,lambda).toPrecision(7)));
+  }
+  // The X-ray line that the beam matches, else Custom.
+  function syncS2Source(side){
+    const c=s2Side(side);
+    if(!c.source || c.radiation?.value!=='xray') return;
+    const lambda=s2SideLambda(side);
+    const match=[...c.source.options].find(o=>o.value!=='custom' && Math.abs(Number(o.value)-lambda)<5e-6);
+    c.source.value=match ? match.value : 'custom';
+  }
+  // Quantities offered for the radiation, the Source control for it, and the
+  // label of the value box.  Keeps the current quantity when it is offered.
+  function applyS2Radiation(side){
+    const c=s2Side(side);
+    if(!c.radiation || !c.quantity) return;
+    const items=S2_QUANTITIES[c.radiation.value] || S2_QUANTITIES.neutron;
+    const current=c.quantity.value;
+    c.quantity.replaceChildren(...items.map(([value,text])=>new Option(text,value)));
+    c.quantity.value=items.some(([value])=>value===current) ? current : 'lambda';
+    const xray=c.radiation.value==='xray';
+    c.source?.closest('label')?.classList.toggle('hidden',!xray);
+    c.fromInstrument?.closest('div')?.classList.toggle('hidden',xray);
+    applyS2ValueLabel(side);
+  }
+  function applyS2ValueLabel(side){
+    const c=s2Side(side);
+    const items=S2_QUANTITIES[c.radiation?.value] || S2_QUANTITIES.neutron;
+    const item=items.find(([value])=>value===c.quantity?.value) || items[0];
+    if(c.valueLabel) c.valueLabel.textContent=item[2];
+  }
+  function parseS2List(text){
+    const tokens=String(text||'').trim().split(/[\s,;]+/).filter(Boolean);
+    return tokens.map(Number);
+  }
+  function setS2Info(text){
+    const info=$('s2ConvInfo');
+    if(!info) return;
+    info.textContent=text;
+    info.classList.toggle('warning',!!text);
+  }
+  const twoThetaOf=(lambda,d)=>{
+    const arg=lambda/(2*d);
+    return arg>1+1e-12 ? NaN : 2*rad2deg(Math.asin(clamp(arg,-1,1)));
+  };
+  const formatS2Angle=v=>Number.isFinite(v) ? v.toFixed(3) : '—';
+  const formatS2D=v=>Number.isFinite(v) ? sig5(v) : '—';
   function updateS2Conversion(){
-    const xLambda=currentS2XrayLambdaA();
-    const raw=String($("s2ConvXrayS2")?.value||"").trim();
-    const nLambda=currentS2NeutronLambdaA();
-    const neutronS2Field=$("s2ConvNeutronS2");
-    const dField=$("s2ConvD");
-    const info=$("s2ConvInfo");
-    if(neutronS2Field) neutronS2Field.value="";
-    if(dField) dField.value="";
-    if(info){ info.textContent=""; info.classList.remove("warning"); }
-    if(!(xLambda>0)){
-      if(info){ info.textContent='Enter a positive X-ray beam value.'; info.classList.add('warning'); }
-      return;
+    const inS2=$('s2InS2'), dField=$('s2D'), outS2=$('s2OutS2');
+    if(!inS2 || !dField || !outS2) return;
+    const driver=$('s2Driver')?.value==='d' ? 'd' : 's2';
+    const inLambda=s2SideLambda('In'), outLambda=s2SideLambda('Out');
+    outS2.value='';
+    if(driver==='s2') dField.value=''; else inS2.value='';
+    if(!(inLambda>0)){ setS2Info('Enter a positive Input beam value.'); return; }
+    if(!(outLambda>0)){ setS2Info('Enter a positive Result beam value.'); return; }
+    const values=parseS2List(driver==='s2' ? inS2.value : dField.value);
+    if(!values.length){ setS2Info('Enter 2θ or d.'); return; }
+    let d;
+    if(driver==='s2'){
+      if(values.some(v=>!(v>0 && v<180))){ setS2Info('2θ must be between 0° and 180°.'); return; }
+      d=values.map(s2=>inLambda/(2*Math.sin(deg2rad(s2/2))));
+      dField.value=d.map(formatS2D).join(' ');
+    }else{
+      if(values.some(v=>!(v>0))){ setS2Info('d must be positive.'); return; }
+      d=values;
+      inS2.value=d.map(x=>formatS2Angle(twoThetaOf(inLambda,x))).join(' ');
     }
-    if(!(nLambda>0)){
-      if(info){ info.textContent='Enter a positive neutron beam value or press Set default.'; info.classList.add('warning'); }
-      return;
-    }
-    if(!raw){
-      if(info){ info.textContent='Enter one or more observed X-ray S2 values between 0° and 180°, separated by spaces.'; info.classList.add('warning'); }
-      return;
-    }
-    const tokens=raw.split(/\s+/).filter(Boolean);
-    const values=tokens.map(t=>Number(t));
-    if(values.some(v=>!Number.isFinite(v) || !(v>0 && v<180))){
-      if(info){ info.textContent='Enter valid X-ray S2 values between 0° and 180°, separated by spaces.'; info.classList.add('warning'); }
-      return;
-    }
-    const rows=values.map(xS2=>{
-      const theta=deg2rad(xS2/2);
-      const sinTheta=Math.sin(theta);
-      const d=xLambda/(2*sinTheta);
-      const arg=nLambda/(2*d);
-      if(!(sinTheta>0) || !Number.isFinite(d) || !(d>0)){
-        return {xS2,d:NaN,neutronS2:NaN,status:'Invalid d-spacing'};
-      }
-      if(arg>1+1e-12){
-        return {xS2,d,neutronS2:NaN,status:'No solution'};
-      }
-      const neutronS2=2*rad2deg(Math.asin(clamp(arg,-1,1)));
-      return {xS2,d,neutronS2,status:''};
-    });
-    if(neutronS2Field){
-      neutronS2Field.value=rows.map(row=>Number.isFinite(row.neutronS2)?row.neutronS2.toFixed(3):'—').join(' ');
-    }
-    if(dField){
-      dField.value=rows.map(row=>Number.isFinite(row.d)?sig5(row.d):'—').join(' ');
-    }
+    const out=d.map(x=>twoThetaOf(outLambda,x));
+    outS2.value=out.map(formatS2Angle).join(' ');
+    const missing=out.some(v=>!Number.isFinite(v)) || (driver==='d' && d.some(x=>!Number.isFinite(twoThetaOf(inLambda,x))));
+    setS2Info(missing ? '—: λ > 2d, no 2θ.' : '');
   }
 
   function initializeS2Conversion(){
-    ensureFlexibleS2Controls();
-    const source=$("s2ConvSource"), xField=$("s2ConvXrayLambda"), s2=$("s2ConvXrayS2");
-    const xUnit=$('s2ConvXrayUnit'), nField=$('s2ConvNeutronLambda'), nUnit=$('s2ConvNeutronUnit');
-    const defaultButton=$('s2ConvNeutronDefault');
-    if(!source || !xField || !s2 || !xUnit || !nField || !nUnit) return;
-    // Unit selects may have been restored from saved right-panel state after
-    // the dynamic controls were created.  Treat the restored choice as the
-    // current source unit for the first conversion.
-    xUnit.dataset.previousUnit=xUnit.value;
-    nUnit.dataset.previousUnit=nUnit.value;
-
-    source.addEventListener('change',()=>{
-      if(source.value!=='custom') setS2XrayLambdaA(Number(source.value));
-      updateS2Conversion();
-    });
-
-    xField.addEventListener('input',()=>{
-      const lambdaA=currentS2XrayLambdaA();
-      const matching=[...source.options].find(o=>o.value!=='custom' && Math.abs(Number(o.value)-lambdaA)<5e-7);
-      source.value=matching?matching.value:'custom';
-      updateS2Conversion();
-    });
-
-    xUnit.addEventListener('change',()=>{
-      const oldUnit=xUnit.dataset.previousUnit||'lambda';
-      const lambdaA=xrayLambdaFromS2Value(xField.value,oldUnit);
-      xUnit.dataset.previousUnit=xUnit.value;
-      if(lambdaA>0) xField.value=formatS2BeamNumber(xrayS2ValueFromLambda(lambdaA,xUnit.value));
-      updateS2Conversion();
-    });
-
-    nField.addEventListener('input',updateS2Conversion);
-    nUnit.addEventListener('change',()=>{
-      const oldUnit=nUnit.dataset.previousUnit||'lambda';
-      const lambdaA=neutronLambdaFromS2Value(nField.value,oldUnit);
-      nUnit.dataset.previousUnit=nUnit.value;
-      if(lambdaA>0) nField.value=formatS2BeamNumber(neutronS2ValueFromLambda(lambdaA,nUnit.value));
-      updateS2Conversion();
-    });
-    defaultButton?.addEventListener('click',setS2NeutronDefaultFromInstrument);
-    s2.addEventListener('input',updateS2Conversion);
-
-    // Backward-compatible first load: start from the current fixed instrument
-    // energy only when no restored/custom neutron value exists. Afterwards the
-    // field remains independent until Set default is pressed.
-    if(!(Number(nField.value)>0)) setS2NeutronDefaultFromInstrument();
-    else updateS2Conversion();
+    const inS2=$('s2InS2'), dField=$('s2D'), driver=$('s2Driver');
+    if(!inS2 || !dField || !driver) return;
+    for(const side of ['In','Out']){
+      const c=s2Side(side);
+      if(!c.radiation || !c.quantity || !c.value) continue;
+      // The beam is held as a wavelength (not the rounded value shown) while
+      // the radiation or quantity changes, so it stays the same.
+      let lambda=s2SideLambda(side);
+      const remember=()=>{ lambda=s2SideLambda(side); };
+      applyS2Radiation(side);
+      c.radiation.addEventListener('change',()=>{
+        applyS2Radiation(side);
+        setS2SideLambda(side,lambda);
+        syncS2Source(side);
+        updateS2Conversion();
+      });
+      c.quantity.addEventListener('change',()=>{
+        applyS2ValueLabel(side);
+        setS2SideLambda(side,lambda);
+        updateS2Conversion();
+      });
+      c.value.addEventListener('input',()=>{ remember(); syncS2Source(side); updateS2Conversion(); });
+      c.source?.addEventListener('change',()=>{
+        if(c.source.value!=='custom'){ lambda=Number(c.source.value); setS2SideLambda(side,lambda); }
+        updateS2Conversion();
+      });
+      const fromInstrument=()=>{ const l=fixedInstrumentWavelengthA(); if(l>0){ lambda=l; setS2SideLambda(side,l); } };
+      c.fromInstrument?.addEventListener('click',()=>{
+        fromInstrument(); updateS2Conversion();
+        c.value.dispatchEvent(new Event('change',{bubbles:true}));   // saved state follows
+      });
+      // A neutron side starts from the instrument energy when it has no value.
+      if(c.radiation.value==='neutron' && !(Number(c.value.value)>0)) fromInstrument();
+      syncS2Source(side);
+    }
+    inS2.addEventListener('input',()=>{ driver.value='s2'; updateS2Conversion(); });
+    dField.addEventListener('input',()=>{ driver.value='d'; updateS2Conversion(); });
+    updateS2Conversion();
   }
 
   // ==================== Neutron attenuation ====================
@@ -566,6 +492,8 @@ export function createToolbox({
   }
 
   let absorptionBeamUpdating=false;
+  // The attenuation beam is its own entry: it is set from the instrument
+  // only by From instrument (and once, when it is empty at start-up).
   function syncAbsorptionBeamFromInstrument(){
     if(absorptionBeamUpdating) return;
     const energy=num('energy');
@@ -602,17 +530,6 @@ export function createToolbox({
       if(kind!=='lambda')lambdaField.value=formatAbsorptionNumber(lambda,4);
       if(kField && kind!=='wavevector')kField.value=formatAbsorptionNumber(2*Math.PI/lambda,4);
     }finally{absorptionBeamUpdating=false;}
-    // Attenuation and Reflections are two editors of the Instrument's fixed
-    // Ei/Ef energy. Propagate only a valid completed numerical value; never
-    // dispatch while writing the calculated wavelength/wavevector fields.
-    const energy=NEUTRON_E_LAMBDA/(lambda*lambda);
-    const fixedField=$('energy');
-    if(fixedField && Number.isFinite(energy) && energy>0 &&
-       Math.abs(Number(fixedField.value)-energy)>1e-9*Math.max(1,energy)){
-      fixedField.value=String(Number(energy.toPrecision(12)));
-      fixedField.dispatchEvent(new Event('input',{bubbles:true}));
-      fixedField.dispatchEvent(new Event('change',{bubbles:true}));
-    }
   }
 
   function attenuationWavelengthA(){
@@ -814,6 +731,7 @@ export function createToolbox({
   return {
     ensureExtendedToolboxUI,
     setToolboxFrom,
+    setToolboxFromInstrument,
     initializeS2Conversion,
     syncAbsorptionBeamFromInstrument,
     syncAbsorptionBeamFrom,

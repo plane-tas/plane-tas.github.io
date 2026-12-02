@@ -67,7 +67,7 @@ PLANE-TAS is a browser-based tool for planning neutron triple-axis spectrometer 
 ### Toolbox
 
 - Neutron unit conversion and wavelength harmonics.
-- X-ray-to-neutron S2 conversion.
+- S2 conversion between X-ray and neutron beams (from 2θ or d).
 - Neutron attenuation calculations from a chemical formula and density or a CIF/mCIF.
 - Magnetic form-factor curves and data export.
 

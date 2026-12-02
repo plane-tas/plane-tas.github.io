@@ -337,7 +337,6 @@ textarea:disabled {
 
 /* Compact X-ray -> neutron S2 conversion toolbox */
 .s2-conversion-card{width:100%}
-.s2-conversion-grid{align-items:end}
 .s2-conversion-info{margin-top:calc(8px * var(--tas-density));min-height:1.4em;font-size:calc(12px * var(--tas-density));color:#222}
 
 /* Multi-peak S2 conversion results */

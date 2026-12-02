@@ -26,7 +26,7 @@ async function initializeCifGenerator(){
     // The Positions table starts empty (Add makes the first row) until a
     // structure is loaded or a saved editor draft is restored.
     fn.updateCifSpaceGroupInfo();
-    fn.syncCifReflectionBeamFromInstrument();
+    if(!(Number($("cifReflectionEnergy")?.value)>0)) fn.syncCifReflectionBeamFromInstrument();
     if(getSelectedCifStructure()){
       const loaded=getSelectedCifStructure(),source=getSelectedCifText();
       fn.loadParsedCifIntoGenerator(fn.crystallographicStructureFromMcif(loaded,source)||loaded,
@@ -398,14 +398,19 @@ async function initializeCifGenerator(){
     $("cifReflectionEnergy")?.addEventListener("change",()=>fn.syncCifReflectionBeamFrom("energy"));
     $("cifReflectionWavelength")?.addEventListener("change",()=>fn.syncCifReflectionBeamFrom("wavelength"));
     $("cifReflectionWavevector")?.addEventListener("change",()=>fn.syncCifReflectionBeamFrom("wavevector"));
-    // Instrument configuration supplies the default Generator beam condition.
-    const syncGeneratorBeam=()=>{ fn.syncCifReflectionBeamFromInstrument(); fn.recalculateGeneratedReflections(); };
-    // Typed energies: after a pause (as the Q-E maps), not on every key.
-    let generatorBeamTimer=null;
-    $("energy")?.addEventListener("input",()=>{ clearTimeout(generatorBeamTimer); generatorBeamTimer=setTimeout(syncGeneratorBeam,500); });
-    $("energy")?.addEventListener("change",()=>{ clearTimeout(generatorBeamTimer); syncGeneratorBeam(); });
-    $("energyMode")?.addEventListener("change",syncGeneratorBeam);
-    $("instrument")?.addEventListener("change",syncGeneratorBeam);
+    // From instrument copies the fixed energy (E, λ, k as the instrument
+    // gives them); the change event lets the saved state follow.
+    $("cifReflectionFromInstrument")?.addEventListener("click",ev=>{
+      fn.syncCifReflectionBeamFromInstrument();
+      fn.recalculateGeneratedReflections();
+      ev.currentTarget.dispatchEvent(new Event("change",{bubbles:true}));
+    });
+    // The instrument sets the 2θ range shown (within instrument 2θ max);
+    // typed energies after a pause, as the Q-E maps.
+    let generatorRangeTimer=null;
+    $("energy")?.addEventListener("input",()=>{ clearTimeout(generatorRangeTimer); generatorRangeTimer=setTimeout(fn.recalculateGeneratedReflections,500); });
+    $("energy")?.addEventListener("change",()=>{ clearTimeout(generatorRangeTimer); fn.recalculateGeneratedReflections(); });
+    for(const id of ["energyMode","instrument"]) $(id)?.addEventListener("change",fn.recalculateGeneratedReflections);
     $("S2maxEffective")?.addEventListener("change",fn.recalculateGeneratedReflections);
     // Synchronize both crystallographic panels, then recompute nuclear peaks.
     const onSampleLatticeInput=ev=>fn.syncCrystallographicCell("sample",{changedId:ev.target?.id||"",commit:ev.type==="change"});

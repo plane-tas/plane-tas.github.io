@@ -20,6 +20,8 @@ export function installNuclearReflections(ctx){
 
 // CIF reciprocal-space symmetry helpers are implemented in cif-symmetry.js.
 
+// The Reflections beam is its own entry: set from the instrument only by
+// From instrument (and once, when it is empty at start-up).
 function syncCifReflectionBeamFromInstrument(){
   const e=Number($("energy")?.value);
   if(!(e>0)) return;
@@ -50,13 +52,6 @@ function syncCifReflectionBeamFrom(source){
   if($("cifReflectionEnergy")) $("cifReflectionEnergy").value=e.toFixed(5);
   if($("cifReflectionWavelength")) $("cifReflectionWavelength").value=lambda.toFixed(5);
   if($("cifReflectionWavevector")) $("cifReflectionWavevector").value=k.toFixed(5);
-  // Reflect edits into the Instrument's active fixed Ei or Ef energy.
-  const fixedEnergy=$("energy");
-  if(fixedEnergy && Number(fixedEnergy.value)!==e){
-    fixedEnergy.value=String(Number(e.toPrecision(12)));
-    fixedEnergy.dispatchEvent(new Event("input",{bubbles:true}));
-    fixedEnergy.dispatchEvent(new Event("change",{bubbles:true}));
-  }
   fn.recalculateGeneratedReflections();
 }
 function currentCifReflectionBeam(){

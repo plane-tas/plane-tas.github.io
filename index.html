@@ -741,6 +741,7 @@
 <label>Temperature (K)<input id="toolTemp" min="0" step="0.001" type="number"/></label>
 <label>Wavenumber (cm⁻¹)<input id="toolCm" min="0" step="0.001" type="number"/></label>
 <label>Velocity (m/s)<input id="toolVelocity" min="0" step="0.1" type="number"/></label>
+<button id="toolFromInstrument" type="button">From instrument</button>
 </div>
 <div class="harmonic-wrap"><div class="harmonic-table">
 <div></div><div>Wavelength (Å)</div><div>Energy (meV)</div><div>Wavevector (Å⁻¹)</div><div>Frequency (THz)</div><div>Temperature (K)</div><div>Wavenumber (cm⁻¹)</div><div>Velocity (m/s)</div>
@@ -752,9 +753,11 @@
 </div></div>
 </section>
 <section aria-labelledby="toolboxTabS2" class="calc-card s2-conversion-card toolbox-subpanel hidden" id="toolboxS2Pane" role="tabpanel">
-<div class="s2-conversion-grid">
-<label>X-ray source
-          <select id="s2ConvSource">
+<div class="s2-conv-columns">
+<fieldset class="s2-conv-side" id="s2InSide">
+<legend>Input</legend>
+<label>Radiation<select id="s2InRadiation"><option selected="" value="xray">X-ray</option><option value="neutron">Neutron</option></select></label>
+<label class="s2-conv-source-select">Source<select id="s2InSource">
 <option selected="" value="1.540593">Cu Kα1</option>
 <option value="0.709317">Mo Kα1</option>
 <option value="1.788965">Co Kα1</option>
@@ -762,14 +765,32 @@
 <option value="2.289700">Cr Kα1</option>
 <option value="0.559407">Ag Kα1</option>
 <option value="custom">Custom</option>
-</select>
-</label>
-<label>X-ray wavelength (Å)<input id="s2ConvXrayLambda" min="0" step="0.000001" type="number" value="1.540593"/></label>
-<label>Observed X-ray S2 (deg)<input data-numeric="list" id="s2ConvXrayS2" inputmode="decimal" placeholder="e.g. 20 35.5 60" type="text" value="60"/></label>
-<label>Neutron wavelength (Å)<input id="s2ConvNeutronLambda" readonly="" type="text"/></label>
-<label>Neutron S2 (deg)<input id="s2ConvNeutronS2" readonly="" type="text"/></label>
-<label>d (Å)<input id="s2ConvD" readonly="" type="text"/></label>
+</select></label>
+<div class="s2-conv-source-button hidden"><span>Source</span><button id="s2InFromInstrument" type="button">From instrument</button></div>
+<label>Beam<select id="s2InQuantity"><option selected="" value="lambda">Wavelength</option><option value="energy">Energy</option><option value="k">Wavevector</option></select></label>
+<label><span id="s2InValueLabel">λ (Å)</span><input id="s2InValue" min="0" step="any" type="number" value="1.540593"/></label>
+<label>2θ (deg)<input data-numeric="list" id="s2InS2" inputmode="decimal" placeholder="e.g. 20 35.5 60" type="text" value="60"/></label>
+<label>d (Å)<input data-numeric="list" id="s2D" inputmode="decimal" placeholder="e.g. 4.4 2.5" type="text" value=""/></label>
+</fieldset>
+<fieldset class="s2-conv-side" id="s2OutSide">
+<legend>Result</legend>
+<label>Radiation<select id="s2OutRadiation"><option value="xray">X-ray</option><option selected="" value="neutron">Neutron</option></select></label>
+<label class="s2-conv-source-select">Source<select id="s2OutSource">
+<option selected="" value="1.540593">Cu Kα1</option>
+<option value="0.709317">Mo Kα1</option>
+<option value="1.788965">Co Kα1</option>
+<option value="1.936042">Fe Kα1</option>
+<option value="2.289700">Cr Kα1</option>
+<option value="0.559407">Ag Kα1</option>
+<option value="custom">Custom</option>
+</select></label>
+<div class="s2-conv-source-button hidden"><span>Source</span><button id="s2OutFromInstrument" type="button">From instrument</button></div>
+<label>Beam<select id="s2OutQuantity"><option selected="" value="lambda">Wavelength</option><option value="energy">Energy</option><option value="k">Wavevector</option></select></label>
+<label><span id="s2OutValueLabel">λ (Å)</span><input id="s2OutValue" min="0" step="any" type="number" value=""/></label>
+<label>2θ (deg)<input id="s2OutS2" readonly="" type="text"/></label>
+</fieldset>
 </div>
+<input id="s2Driver" type="hidden" value="s2"/>
 <div aria-live="polite" class="s2-conversion-info" id="s2ConvInfo"></div>
 </section>
 <section aria-labelledby="toolboxTabAttenuation" class="calc-card absorption-card toolbox-subpanel hidden" id="toolboxAttenuationPane" role="tabpanel">
@@ -799,6 +820,7 @@
 <label>Energy (meV)<input id="absorptionEnergy" min="0" step="0.001" type="number"/></label>
 <label>Wavelength (Å)<input id="absorptionLambda" min="0" step="0.001" type="number"/></label>
 <label>Wave vector (Å⁻¹)<input id="absorptionK" min="0" step="0.001" type="number"/></label>
+<button id="absorptionFromInstrument" type="button">From instrument</button>
 </div>
 </div>
 <div class="absorption-thickness-control">
@@ -1056,6 +1078,7 @@
 <label>Energy (meV)<input id="cifReflectionEnergy" min="0" step="0.001" type="number"/></label>
 <label>Wavelength (Å)<input id="cifReflectionWavelength" min="0" step="0.0001" type="number"/></label>
 <label>Wavevector (Å⁻¹)<input id="cifReflectionWavevector" min="0" step="0.0001" type="number"/></label>
+<button id="cifReflectionFromInstrument" type="button">From instrument</button>
 
 </div>
 </section><div class="generator-reflection-pane" id="generatorNuclearReflectionsPane"><div aria-labelledby="cifOutputTabReflections" class="cif-output-panel" id="cifReflectionsPanel" role="tabpanel">
