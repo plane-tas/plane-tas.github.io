@@ -28,6 +28,13 @@ export function setNeutronData(payload){
 
 export function neutronDataRecord(key){ return NEUTRON_DATA[String(key||"")] || null; }
 
+// Standard-setting space-group operations (space-groups.json, loaded by
+// app.js).  Used only for a CIF that has no symmetry-operation loop.
+let SPACE_GROUPS=[];
+export function setSpaceGroupData(payload){
+  SPACE_GROUPS=Array.isArray(payload?.space_groups) ? payload.space_groups : [];
+}
+
 function tokenizeCifLine(line){
   const out=[];
   let token='', quote=null;
@@ -149,7 +156,7 @@ function rationalNumber(s){
 }
 
 function evalSymComponent(expr,xyz){
-  let s=String(expr??'').trim().toLowerCase().replace(/\s+/g,'').replace(/−/g,'-');
+  let s=String(expr??'').trim().toLowerCase().replace(/\s+/g,'').replace(/[−–—]/g,'-');
   if(!s) throw new Error('Empty symmetry-operation component.');
   // Convert subtraction into additive signed terms without altering exponents.
   s=s.replace(/-/g,'+-');
@@ -204,6 +211,64 @@ function firstScalar(scalar,names){
 function findAtomLoop(doc){
   return doc.loops.find(lp=>lp.tags.includes('_atom_site_fract_x') && lp.tags.includes('_atom_site_fract_y') && lp.tags.includes('_atom_site_fract_z')) || null;
 }
+function hasSymmetryOperations(doc){
+  const names=['_space_group_symop_operation_xyz','_symmetry_equiv_pos_as_xyz'];
+  return doc.loops.some(lp=>names.some(n=>lp.tags.includes(n))) || !!firstScalar(doc.scalar,names);
+}
+
+// Operations for a CIF without a symmetry-operation loop, from its space-group
+// symbol, only when the setting is certain: the Hall symbol, or the
+// Hermann-Mauguin symbol of the standard setting (short or full).  Groups with
+// two origin choices need ':1' in the symbol (the table is origin choice 1);
+// R groups need hexagonal axes.  Returns {ops,label}, {error} or null.
+function standardOperationsForCif(doc){
+  if(!SPACE_GROUPS.length) return null;
+  const sc=doc.scalar;
+  const hm=firstScalar(sc,['_space_group_name_h-m_alt','_symmetry_space_group_name_h-m']);
+  const hall=firstScalar(sc,['_space_group_name_hall','_symmetry_space_group_name_hall']);
+  const num=parseCifNumber(firstScalar(sc,['_space_group_it_number','_symmetry_int_tables_number']),NaN);
+  const norm=v=>String(v??'').replace(/["'\s_]/g,'').toLowerCase();
+  const label=hm||hall;
+  if(!label) return null;
+  let g=null;
+  if(hall) g=SPACE_GROUPS.find(sg=>norm(sg.hall)===norm(hall)) || null;
+  if(!g && hm){
+    const key=norm(hm), base=key.replace(/:.*$/,''), suffix=(key.match(/:(.*)$/)||[])[1]||'';
+    for(const sg of SPACE_GROUPS){
+      const x=norm(sg.xhm), xs=(x.match(/:(.*)$/)||[])[1]||'';
+      if(base!==norm(sg.hm) && base!==x.replace(/:.*$/,'')) continue;
+      if(xs==='1' && suffix!=='1') return {error:`space group ${label} has two origin choices and the CIF does not say which one it uses`};
+      if(xs==='h' && suffix && suffix!=='h') return {error:`space group ${label} is given on rhombohedral axes`};
+      if(xs!=='1' && xs!=='h' && suffix) return null;
+      g=sg; break;
+    }
+  }
+  if(!g) return null;
+  if(Number.isFinite(num) && num!==g.number) return {error:`the space-group symbol ${label} and number ${num} do not agree`};
+  if(/:h$/i.test(g.xhm)){
+    const v=n=>parseCifNumber(firstScalar(sc,[n]));
+    const a=v('_cell_length_a'), b=v('_cell_length_b'), al=v('_cell_angle_alpha'), be=v('_cell_angle_beta'), ga=v('_cell_angle_gamma');
+    if(!(Math.abs(a-b)<1e-3*a && Math.abs(al-90)<0.01 && Math.abs(be-90)<0.01 && Math.abs(ga-120)<0.01))
+      return {error:`space group ${label} needs hexagonal axes (a = b, gamma = 120°)`};
+  }
+  return {ops:g.operations.slice(), label:`${g.xhm} (No. ${g.number})`};
+}
+
+// Decimal translations that are close to, but not exactly, a simple fraction
+// (e.g. 0.667 for 2/3).  They are used as written; this only reports them.
+function inexactTranslations(symops){
+  const found=[];
+  for(const op of symops){
+    for(const m of String(op).matchAll(/\d*\.\d+/g)){
+      const v=Number(m[0]);
+      let best=Infinity, frac='';
+      for(const d of [2,3,4,6,8,12]){ const n=Math.round(v*d), e=Math.abs(v-n/d); if(e<best){ best=e; frac=`${n}/${d}`; } }
+      if(best>5e-5 && best<5e-3) found.push(`${m[0]} (${frac}?)`);
+    }
+  }
+  return [...new Set(found)];
+}
+
 function findSymmetryOperations(doc){
   const names=['_space_group_symop_operation_xyz','_symmetry_equiv_pos_as_xyz'];
   for(const lp of doc.loops){
@@ -262,7 +327,7 @@ function buildMagneticOperations(doc){
 }
 
 function parseLinearCombination(expr,variables){
-  let s=String(expr??'').trim().toLowerCase().replace(/\s+/g,'').replace(/−/g,'-');
+  let s=String(expr??'').trim().toLowerCase().replace(/\s+/g,'').replace(/[−–—]/g,'-');
   if(!s) throw new Error(`Empty linear expression: ${expr}`);
   s=s.replace(/-/g,'+-');
   if(s.startsWith('+')) s=s.slice(1);
@@ -427,7 +492,23 @@ export function parseCifStructure(text){
   const momentLoop=magneticMomentLoop(doc);
   const fourierInfo=magneticFourierMoments(doc,warnings);
   const superspaceOps=fourierInfo.supported ? buildMagneticSuperspaceOperations(doc,warnings) : null;
-  const symops=(magneticOps||superspaceOps) ? [] : findSymmetryOperations(doc);
+  let symops=(magneticOps||superspaceOps) ? [] : findSymmetryOperations(doc);
+  let symmetryWarned=false;
+  if(!(magneticOps||superspaceOps) && !hasSymmetryOperations(doc)){
+    const std=standardOperationsForCif(doc);
+    if(std?.ops){
+      symops=std.ops;
+      warnings.push(`No symmetry-operation loop was found; the standard-setting operations of ${std.label} were used. Check that the CIF uses this setting.`);
+      symmetryWarned=true;
+    }else if(std?.error){
+      warnings.push(`No symmetry-operation loop was found and ${std.error}; identity symmetry only was used.`);
+      symmetryWarned=true;
+    }
+  }
+  if(!(magneticOps||superspaceOps)){
+    const inexact=inexactTranslations(symops);
+    if(inexact.length) warnings.push(`Symmetry-operation translations are close to, but not exactly, simple fractions: ${inexact.slice(0,4).join(', ')}${inexact.length>4?', ...':''}. They were used as written; write them as fractions (e.g. 2/3) if that is meant.`);
+  }
   const anisoLoop=findAnisoLoop(doc);
   const anisoByLabel=new Map();
   if(anisoLoop){
@@ -551,7 +632,7 @@ export function parseCifStructure(text){
   if(missing.size) throw new Error(`No neutron coherent scattering length is available for CIF atom type(s): ${[...missing].join(', ')}`);
   if(invalidSites.length) throw new Error(`CIF atom site(s) could not be loaded because coordinates or occupancy are invalid: ${invalidSites.join(', ')}`);
   if(!atoms.length) throw new Error('CIF atom sites could not be expanded into a crystal structure.');
-  if(!(magneticOps||superspaceOps) && symops.length===1 && String(symops[0]).replace(/\s/g,'').toLowerCase()==='x,y,z') warnings.push('No symmetry-operation loop was found; identity symmetry only was used.');
+  if(!symmetryWarned && !(magneticOps||superspaceOps) && symops.length===1 && String(symops[0]).replace(/\s/g,'').toLowerCase()==='x,y,z') warnings.push('No symmetry-operation loop was found; identity symmetry only was used.');
 
   const scalar=doc.scalar;
   const lattice={

@@ -24,7 +24,7 @@ function parseNumber(raw){
 }
 function parseLinear(expr){
   const R=[0,0,0]; let t=0;
-  const terms=String(expr).toLowerCase().replace(/\s/g,'').replace(/-/g,'+-').replace(/^\+/,'').split('+').filter(Boolean);
+  const terms=String(expr).toLowerCase().replace(/\s/g,'').replace(/[−–—]/g,'-').replace(/-/g,'+-').replace(/^\+/,'').split('+').filter(Boolean);
   for(const term of terms){
     const m=term.match(/[xyz]/);
     if(m){const i='xyz'.indexOf(m[0]);const c=term.replace(m[0],''); R[i]+=c===''?1:c==='-'?-1:parseNumber(c);}

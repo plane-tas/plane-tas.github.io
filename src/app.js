@@ -6,7 +6,7 @@ import {
 } from "./core/tas-core.js";
 import {RL_calc as RLRes, inferOutOfPlaneHKL, calcResolution} from "./resolution/resolution-core.js";
 import {
-  parseCifStructure, nuclearStructureFactorSquared, setNeutronData
+  parseCifStructure, nuclearStructureFactorSquared, setNeutronData, setSpaceGroupData
 } from "./cif/cif-structure.js";
 import {
   normalizeTasSense, tasConvention,
@@ -66,6 +66,9 @@ let calculateSingleCrystal;
 async function initializeNeutronData(){
   const payload=await fetchJsonOnce("neutron-data.json"); // may already be in flight (prefetch.js)
   setNeutronData(payload);
+  // Standard space-group operations for CIFs without a symmetry-operation
+  // loop (before any CIF, e.g. a background material, is parsed).
+  try{ setSpaceGroupData(await fetchJsonOnce("space-groups.json")); }catch(_e){ /* CIF reading then keeps identity symmetry with a warning */ }
   return Object.keys(payload?.elements||{}).length;
 }
 
