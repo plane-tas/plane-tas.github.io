@@ -89,6 +89,8 @@ export function createToolboxUI({
       const isCif=$('absorptionInputMode')?.value==='cif';
       manual?.classList.toggle('hidden',isCif);
       cif?.classList.toggle('hidden',!isCif);
+      $('absorptionCifNote')?.classList.toggle('is-off',!isCif);
+      $('absorptionCifNoteError')?.classList.toggle('is-off',!isCif);
       updateAbsorptionCalculator();
     };
     $('absorptionInputMode')?.addEventListener('change',setAbsorptionInputMode);

@@ -41,7 +41,7 @@ PLANE-TAS is a browser-based tool for planning neutron triple-axis spectrometer 
 
 ### Structure editor and reflections
 
-- Load and visualize CIF and mCIF structure files. The file selected in the sidebar and in the CIF/mCIF Generator is the same.
+- Load and visualize CIF and mCIF structure files. The file selected in the sidebar and in the CIF/mCIF Generator is the same. A file with several structures (multi-phase, e.g. the sample and its Al can) uses one of them: the first, or the one chosen under the file name (CIF/mCIF Generator, Neutron Attenuation).
 - Edit cell parameters, atomic positions (with Biso/Uij), spin vectors, atom appearance, bonds, and polyhedral display settings.
 - Separate **Crystallographic** and **Magnetic** unit-cell fields for imported mCIF structures when available. Structure's Min/Max coordinates refer to the selected unit cell.
 - In the Spins editor, **Symmetry operations** shows independent magnetic sites and **Manual** shows the expanded magnetic sites; nonmagnetic atoms remain in the structure.
@@ -68,7 +68,7 @@ PLANE-TAS is a browser-based tool for planning neutron triple-axis spectrometer 
 
 - Neutron unit conversion and wavelength harmonics.
 - S2 conversion between X-ray and neutron beams (from 2θ or d).
-- Neutron attenuation calculations from a chemical formula and density or a CIF/mCIF.
+- Neutron attenuation calculations from a chemical formula and density or a CIF/mCIF (cell volume and density shown).
 - Magnetic form-factor curves and data export.
 
 ## Browser data and recovery

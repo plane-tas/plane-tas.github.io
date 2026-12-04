@@ -156,6 +156,27 @@ textarea:disabled {
 /* CIF selection and neutron nuclear structure-factor display. */
 .cif-select-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:calc(8px * var(--tas-density));align-items:center;margin:calc(7px * var(--tas-density)) 0 calc(2px * var(--tas-density))}
 .cif-select-row button{white-space:nowrap}
+/* File with several structures: a one-line warning (the warning box of the
+   app, black text) holding the structure choice, a select of the usual size.
+   Its line and box are kept from the start (an invisible select keeps the
+   height), empty and without colour while there is nothing to say, so
+   nothing moves. On a narrow screen the text is shortened, never the choice. */
+.cif-file-note{margin:calc(6px * var(--tas-density)) 0 0;color:#222;font-size:var(--plane-tab-warning-font);line-height:1.45;
+  display:flex;align-items:center;gap:calc(6px * var(--tas-density));
+  padding:calc(4px * var(--tas-density)) calc(8px * var(--tas-density));border:calc(1px * var(--tas-density)) solid transparent;border-radius:calc(5px * var(--tas-density));
+  white-space:nowrap;overflow:hidden}
+.cif-file-note.warning{background:#fff8e6;border-color:#e5c982}
+.cif-file-note>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.cif-file-note select.cif-structure-choice{flex:0 1 auto;margin:0;width:auto;min-width:0;max-width:70%}
+.cif-file-note select.cif-structure-choice.is-placeholder{visibility:hidden}
+/* A structure that could not be used: the error box of the tab, under that line. */
+.cif-structure-error{margin:calc(6px * var(--tas-density)) 0 0;padding:calc(4px * var(--tas-density)) calc(8px * var(--tas-density));color:#222;font-size:var(--plane-tab-warning-font);line-height:1.45;white-space:normal}
+.cif-structure-error[hidden]{display:none}
+.absorption-source-row>.cif-structure-error{grid-column:1/-1;margin:0}
+.absorption-source-row>.cif-structure-error.is-off{display:none}
+/* Neutron Attenuation: from under Input mode, the whole width; kept (blank) for Manual. */
+.absorption-source-row>.cif-file-note{grid-column:1/-1;margin:0}
+.absorption-source-row>.cif-file-note.is-off{visibility:hidden}
 .cif-file-name{width:100%;min-width:0;color:#222;background:#f7f7f7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sample-spacegroup-row{display:grid;align-items:end}
 

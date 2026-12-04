@@ -207,16 +207,18 @@ async function initializeCifGenerator(){
     });
 
     $("cifReloadCurrent")?.addEventListener("click",()=>{
-      const text=getSelectedCifText(),name=getSelectedCifFileName()||'selected_structure.cif';
+      // The file as loaded (all its structures), with the structure chosen.
+      const src=fn.selectedCifSource?.();
+      const text=src?.text||getSelectedCifText(),name=getSelectedCifFileName()||'selected_structure.cif';
       if(!text){fn.setCifGeneratorMessage('No source CIF/mCIF is available to reload.',true);return;}
       try{
-        fn.loadCifText(text,name,{persist:true});
+        fn.loadCifText(text,name,{persist:true,block:src?.block||''});
         fn.updateImportedUnitCellPanels(getSelectedCifStructure(),getSelectedCifText());
         fn.setCifGeneratorMessage(`Reloaded the original ${name}.`);
       }catch(err){fn.setCifGeneratorMessage(err?.message||String(err),true);}
     });
     $("cifShowCurrent")?.addEventListener("click",()=>{
-      const text=getSelectedCifText();
+      const text=fn.selectedCifSource?.()?.text||getSelectedCifText();
       if(!text){fn.setCifGeneratorMessage("No current CIF/mCIF is selected.",true);return;}
       const fileName=getSelectedCifFileName()||"selected CIF/mCIF";
       fn.showUnifiedCifPreview(text,`Loaded file: ${fileName}`);

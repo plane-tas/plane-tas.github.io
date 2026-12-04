@@ -82,13 +82,70 @@ function isControlToken(token){
   return s==='loop_' || s==='stop_' || s==='global_' || s.startsWith('data_') || s.startsWith('save_');
 }
 
+function hasAtomSiteLoop(block){
+  return block.loops.some(lp=>lp.tags.includes('_atom_site_fract_x') && lp.tags.includes('_atom_site_fract_y') && lp.tags.includes('_atom_site_fract_z'));
+}
+
+// A CIF may hold several data blocks: e.g. FullProf writes data_global (the
+// publication items) and one block per phase. Items of different blocks must
+// not mix (the cell of a second phase would replace that of the first), so
+// the structure is the first block with atom sites; blocks without atom sites
+// (data_global) only supply items the structure block lacks.
 export function parseCifDocument(text){
+  const blocks=parseCifBlocks(text);
+  const structures=blocks.filter(hasAtomSiteLoop);
+  const main=structures[0] || blocks[0] || {dataName:'',scalar:Object.create(null),loops:[]};
+  const others=blocks.filter(b=>b!==main && !hasAtomSiteLoop(b));
+  const scalar=Object.create(null);
+  for(const b of [...others].reverse()) Object.assign(scalar,b.scalar);
+  Object.assign(scalar,main.scalar);
+  const loops=[...main.loops, ...others.flatMap(b=>b.loops)];
+  return {dataName:main.dataName, scalar, loops, structureBlockNames:structures.map(b=>b.dataName)};
+}
+
+// The data blocks of a CIF as text: the lines before the first data_ line,
+// then each block with its name and whether it has atom sites.
+function splitCifBlocks(text){
+  const lines=String(text??'').replace(/\r\n?/g,'\n').split('\n');
+  const parts=[{name:null,lines:[]}];
+  let inText=false;
+  for(const line of lines){
+    if(line.startsWith(';')) inText=!inText;
+    const m=!inText && line.match(/^\s*data_(\S*)/i);
+    if(m) parts.push({name:m[1],lines:[]});
+    parts[parts.length-1].lines.push(line);
+  }
+  return parts.map(p=>{
+    const t=p.lines.join('\n');
+    const block=p.name===null ? null : parseCifBlocks(t)[0];
+    return {name:p.name,text:t,hasAtoms:!!block && hasAtomSiteLoop(block)};
+  });
+}
+// Names of the structures (data blocks with atom sites) of a CIF.
+export function cifStructureNames(text){
+  return splitCifBlocks(text).filter(p=>p.hasAtoms).map(p=>p.name);
+}
+// The CIF with one structure: the named one (the first when the name is not
+// in the file) and the blocks without atom sites (e.g. data_global).
+export function cifTextForStructure(text,name){
+  const parts=splitCifBlocks(text);
+  const names=parts.filter(p=>p.hasAtoms).map(p=>p.name);
+  const keep=names.includes(name) ? name : names[0];
+  return parts.filter(p=>!p.hasAtoms || p.name===keep).map(p=>p.text).join('\n');
+}
+
+function parseCifBlocks(text){
   const tokens=tokenizeCif(text);
-  const scalar=Object.create(null), loops=[];
-  let dataName='', i=0;
+  const blocks=[];
+  let scalar=Object.create(null), loops=[], dataName='', started=false, i=0;
+  const close=()=>{ if(started || loops.length || Object.keys(scalar).length) blocks.push({dataName,scalar,loops}); };
   while(i<tokens.length){
     const token=tokens[i], lower=String(token).toLowerCase();
-    if(lower.startsWith('data_')){ dataName=token.slice(5); i++; continue; }
+    if(lower.startsWith('data_')){
+      close();
+      scalar=Object.create(null); loops=[]; dataName=token.slice(5); started=true;
+      i++; continue;
+    }
     if(lower==='loop_'){
       i++;
       const tags=[];
@@ -115,7 +172,8 @@ export function parseCifDocument(text){
     }
     i++;
   }
-  return {dataName,scalar,loops};
+  close();
+  return blocks;
 }
 
 function stripUncertainty(value){
@@ -488,6 +546,8 @@ export function parseCifStructure(text){
   const atomLoop=findAtomLoop(doc);
   if(!atomLoop || !atomLoop.rows.length) throw new Error('CIF has no atom-site fractional coordinates.');
   const warnings=[];
+  const phases=doc.structureBlockNames||[];
+  if(phases.length>1) warnings.push(`The file has ${phases.length} structures; data_${phases[0]} is used.`);
   const magneticOps=buildMagneticOperations(doc);
   const momentLoop=magneticMomentLoop(doc);
   const fourierInfo=magneticFourierMoments(doc,warnings);
@@ -535,7 +595,7 @@ export function parseCifStructure(text){
     const siteLabel=String(row['_atom_site_label'] ?? typeRaw ?? `site ${asymmetricSites.length+1}`).trim();
     if(xyz.some(v=>!Number.isFinite(v))){ invalidSites.push(siteLabel || `site ${asymmetricSites.length+1}`); continue; }
     const occupancy=parseCifNumber(row['_atom_site_occupancy'],1);
-    if(!Number.isFinite(occupancy) || occupancy<0 || occupancy>1){ invalidSites.push(`${siteLabel || `site ${asymmetricSites.length+1}`} (occupancy)`); continue; }
+    if(!Number.isFinite(occupancy) || occupancy<0 || occupancy>1){ invalidSites.push(`${siteLabel || `site ${asymmetricSites.length+1}`} (occupancy ${Number.isFinite(occupancy)?occupancy:String(row['_atom_site_occupancy'])}, not 0–1)`); continue; }
     const sourceMoment=magneticMomentForLabel(momentLoop,siteLabel);
     const fourier=fourierInfo.byLabel.get(siteLabel) || null;
     let Biso=parseCifNumber(row['_atom_site_b_iso_or_equiv'],NaN);

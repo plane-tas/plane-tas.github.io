@@ -1,6 +1,7 @@
 // Selected sample CIF: status display, local persistence, loading and clearing CIF/mCIF files.
 // Part of the CIF/Structure UI (see ../cif-ui.js for how the parts are wired).
 import {CIF_MAGNETIC_CELL_STORAGE_KEY, SELECTED_CIF_STORAGE_KEY} from './constants.js';
+import {cifStructureNames, cifTextForStructure} from '../cif-structure.js';
 
 export function installSelectedCif(ctx){
   const {deps:{
@@ -9,7 +10,7 @@ export function installSelectedCif(ctx){
     setSelectedCifState, updateAbsorptionCalculator, updateAutoW
   }, state:cifState, fn}=ctx;
   Object.assign(fn,{
-    clearSelectedCif, clearStructureEditor, loadCifText, restoreSelectedCifLocal, selectCifFile, syncSfColorMaxControl,
+    clearSelectedCif, clearStructureEditor, loadCifText, restoreSelectedCifLocal, selectCifFile, selectedCifSource, syncSfColorMaxControl,
     updateCifUI, updateImportedUnitCellPanels, updateMagneticCellPanel
   });
 
@@ -50,6 +51,7 @@ function updateCifUI(){
   // text is the full file name.
   const fileName=getSelectedCifFileName();
   for(const id of ["cifFileName","cifGeneratorSourceName","corrCifName"]) showFileName($(id),fileName);
+  updateStructureChoice();
   const clearButton=$("cifClearButton");
   if(clearButton) clearButton.disabled=!getSelectedCifStructure();
   const showCurrentButton=$("cifShowCurrent");
@@ -61,6 +63,65 @@ function updateCifUI(){
   const scaleRow=$("sfColorbarRange");
   scaleRow?.classList.toggle("hidden",!hasSelectedCif() && !scaleRow.classList.contains("qe-dispersion-colorbar") && !scaleRow.classList.contains("qe-attenuation-colorbar"));
   updateAbsorptionCalculator();
+}
+
+// A file with several structures (a multi-phase refinement: the sample and,
+// e.g., its Al can): the one used is chosen under the file name of the
+// CIF/mCIF Generator and of Neutron Attenuation. The line keeps its place
+// when the file has one structure (empty, no box).
+function selectedCifSource(){ return cifState.selectedCifSource||null; }
+function updateStructureChoice(){
+  const src=getSelectedCifStructure() ? selectedCifSource() : null;
+  const names=src?.names||[];
+  const multi=names.length>1;
+  for(const id of ["cifGeneratorFileNote","absorptionCifNote"]){
+    const note=$(id);
+    if(!note) continue;
+    note.classList.toggle("warning",multi);
+    if(!multi){
+      // An invisible select keeps the height of the line.
+      if(!note.querySelector("select.is-placeholder")){
+        const keep=document.createElement("select");
+        keep.className="cif-structure-choice is-placeholder";
+        keep.disabled=true; keep.tabIndex=-1; keep.setAttribute("aria-hidden","true");
+        keep.add(new Option("data_",""));
+        note.replaceChildren(keep);
+      }
+      continue;
+    }
+    let select=note.querySelector("select:not(.is-placeholder)");
+    if(!select || select.dataset.names!==names.join("\n")){
+      select=document.createElement("select");
+      select.className="cif-structure-choice";
+      select.setAttribute("aria-label","Structure used");
+      select.dataset.names=names.join("\n");
+      for(const n of names) select.add(new Option(`data_${n}`,n));
+      select.addEventListener("change",()=>chooseStructure(select.value,id));
+      const text=document.createElement("span");
+      text.textContent=`The file has ${names.length} structures; use`;
+      note.replaceChildren(text,select);
+    }
+    select.value=src.block;
+  }
+  // A structure that could not be used: said under the line of the tab where
+  // it was chosen (no place is kept: this is rare).
+  const failed=multi ? cifState.structureChoiceError : null;
+  for(const id of ["cifGeneratorFileNote","absorptionCifNote"]){
+    const box=$(`${id}Error`);
+    if(!box) continue;
+    const text=failed?.noteId===id ? failed.text : "";
+    box.textContent=text; box.hidden=!text;
+  }
+}
+function chooseStructure(block,noteId){
+  const src=selectedCifSource();
+  if(!src || block===src.block) return;
+  try{ loadCifText(src.text,getSelectedCifFileName()||"selected_structure.cif",{newFile:true,block}); }
+  catch(err){
+    // The previous structure stays.
+    cifState.structureChoiceError={noteId,text:`data_${block}: ${err?.message||err}`};
+    updateStructureChoice();
+  }
 }
 
 function syncSfColorMaxControl(source='restore'){
@@ -86,9 +147,9 @@ function syncSfColorMaxControl(source='restore'){
   maxEntry.value=String(Number(max.toFixed(4)));
 }
 
-function saveSelectedCifLocal(text,fileName){
+function saveSelectedCifLocal(text,fileName,block=""){
   try{
-    const payload={version:1,fileName:String(fileName||"selected_structure.cif"),text:String(text||"")};
+    const payload={version:1,fileName:String(fileName||"selected_structure.cif"),text:String(text||""),block:String(block||"")};
     if(payload.text) localStorage.setItem(SELECTED_CIF_STORAGE_KEY,JSON.stringify(payload));
   }catch(_e){}
 }
@@ -97,7 +158,7 @@ function restoreSelectedCifLocal(){
   try{ saved=JSON.parse(localStorage.getItem(SELECTED_CIF_STORAGE_KEY)||"null"); }catch(_e){ return false; }
   if(!saved || saved.version!==1 || !saved.text) return false;
   try{
-    loadCifText(saved.text,saved.fileName||"selected_structure.cif",{persist:false});
+    loadCifText(saved.text,saved.fileName||"selected_structure.cif",{persist:false,block:saved.block||""});
     return true;
   }catch(_e){
     try{ localStorage.removeItem(SELECTED_CIF_STORAGE_KEY); }catch(__e){}
@@ -148,11 +209,19 @@ function updateMagneticCellPanel(){
 }
 // Kept for the callers on loading / unsetting a file.
 function updateImportedUnitCellPanels(){ updateMagneticCellPanel(); }
-function loadCifText(text,fileName="generated_structure.cif",{persist=true,newFile=false}={}){
+function loadCifText(text,fileName="generated_structure.cif",{persist=true,newFile=false,block=""}={}){
+  // A file with several structures: everything uses the chosen one (the
+  // first by default), as a CIF with that structure only; the file itself
+  // is kept for Show loaded file, Reload and the restore on start.
+  const sourceText=String(text??"");
+  const names=cifStructureNames(sourceText);
+  const chosen=names.includes(block) ? block : (names[0]??"");
+  const cifText=names.length>1 ? cifTextForStructure(sourceText,chosen) : sourceText;
+  const parsed=parseCifStructure(cifText);
   cifState.liveEditorNuclearSource=null;
   cifState.liveEditorNuclearInvalid=false;
-  const parsed=parseCifStructure(text);
-  const cifText=String(text??"");
+  cifState.selectedCifSource={text:sourceText,names,block:chosen};
+  cifState.structureChoiceError=null;
   const importedQ=fn.propagationVectorsFromMcif(cifText,parsed);
   // A file selected from disk is a new sample: its propagation vectors (an
   // mCIF's) or none (a CIF) replace those entered for the previous one.
@@ -223,7 +292,7 @@ function loadCifText(text,fileName="generated_structure.cif",{persist=true,newFi
   // Refresh independent of the active right-hand preview/structure tab.
   fn.refreshMomentPropagationVectorSelect();
   cifState.importedMagneticQSignature=fn.propagationSignature();
-  if(persist) saveSelectedCifLocal(cifText,fileName);
+  if(persist) saveSelectedCifLocal(sourceText,fileName,chosen);
 
   // A selected/generated CIF defines the crystallographic unit cell. Keep the
   // existing U/V orientation indices, but synchronize the six lattice fields.
@@ -283,6 +352,8 @@ async function selectCifFile(file){
 // Positions, Atoms, Spins, Bonds), which the Generator keeps showing.
 function clearSelectedCif(){
   setSelectedCifState(null,"","");
+  cifState.selectedCifSource=null;
+  cifState.structureChoiceError=null;
   updateImportedUnitCellPanels(null,"");
   // The separate Generator-only cache of the file as well: a later tab
   // switch must not bring back a file that was unset.

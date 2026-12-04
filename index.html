@@ -815,6 +815,7 @@
 <label>Selected CIF/mCIF<input id="absorptionCifStatus" readonly="" type="text" value="No CIF/mCIF selected"/></label>
 <input accept=".cif,.mcif" hidden="" id="absorptionCifFileInput" type="file"/>
 </div>
+<p class="cif-file-note" id="absorptionCifNote" role="status"><select aria-hidden="true" class="cif-structure-choice is-placeholder" disabled="" tabindex="-1"><option value="">data_</option></select></p><p class="error cif-structure-error" hidden="" id="absorptionCifNoteError" role="alert"></p>
 </div>
 <div class="absorption-beam-row">
 <div class="absorption-beam-controls">
@@ -872,7 +873,7 @@
 <button id="cifLoadExisting" type="button">Select CIF/mCIF</button>
 <input aria-label="Selected CIF or mCIF for CIF Generator" class="cif-file-name" id="cifGeneratorSourceName" readonly="" type="text" value="No file selected"/>
 <input accept=".cif,.mcif" class="hidden" id="cifLoadFile" type="file"/>
-</div></section><div class="cif-generator-input-pane">
+</div><p class="cif-file-note" id="cifGeneratorFileNote" role="status"><select aria-hidden="true" class="cif-structure-choice is-placeholder" disabled="" tabindex="-1"><option value="">data_</option></select></p><p class="error cif-structure-error" hidden="" id="cifGeneratorFileNoteError" role="alert"></p></section><div class="cif-generator-input-pane">
 <section class="cif-generator-section cif-generator-source-section"><div class="cif-pane-heading"><h3 class="generator-output-heading">Output file</h3><div class="cif-heading-actions"><button type="button" id="cifShowGenerated" disabled title="Show the CIF/mCIF made with Generate in CIF/mCIF Preview">Show generated file</button></div></div>
 <div class="cif-unified-output-line">
 <label class="cif-output-format-label">

@@ -75,7 +75,7 @@ function syncPreviewWithLoadedFile(){
   const context=ctxEl.textContent||'', text=pre.textContent||'';
   const showsLoaded=context.startsWith('Loaded file:');
   if(!showsLoaded && text.trim() && text!==PREVIEW_PLACEHOLDER) return;
-  const loaded=getSelectedCifText?.();
+  const loaded=fn.selectedCifSource?.()?.text||getSelectedCifText?.();
   if(loaded){
     pre.textContent=loaded;
     ctxEl.textContent=`Loaded file: ${getSelectedCifFileName?.()||'selected CIF/mCIF'}`;

@@ -476,12 +476,27 @@ export function createToolbox({
     };
   }
 
+  // Density of a CIF/mCIF: the occupancy-weighted mass of the atoms in the
+  // cell over the cell volume (NaN when an atomic mass is missing).
+  const ISOTOPE_MASS={D:2.014101778,'2H':2.014101778};
+  function cifDensityGcm3(structure,volumeA3){
+    let mass=0;
+    for(const atom of structure?.atoms||[]){
+      const m=ISOTOPE_MASS[atom.element] ?? ATOMIC_MASS[atom.element];
+      if(!(m>0)) return NaN;
+      const occ=Number(atom.occupancy);
+      mass+=(Number.isFinite(occ)?occ:1)*m;
+    }
+    return volumeA3>0 && mass>0 ? mass/(AVOGADRO*volumeA3*1e-24) : NaN;
+  }
+
   function absorptionInputMode(){ return $('absorptionInputMode')?.value==='cif' ? 'cif' : 'manual'; }
   function currentAbsorptionSummary(lambda,thicknessCm){
     if(absorptionInputMode()==='cif'){
       const structure=getSelectedCifStructure();
       if(!structure) throw new Error('Select a CIF/mCIF for attenuation calculation.');
-      return neutronAbsorptionSummary(structure,lambda,thicknessCm);
+      const r=neutronAbsorptionSummary(structure,lambda,thicknessCm);
+      return {...r,densityGcm3:cifDensityGcm3(structure,r.volumeA3)};
     }
     return neutronManualAttenuationSummary($('absorptionFormula')?.value,$('absorptionDensity')?.value,lambda,thicknessCm);
   }
@@ -652,9 +667,14 @@ export function createToolbox({
       const lengthText=v=>Number.isFinite(v)?`${formatAbsorptionNumber(v,4)} cm`:'∞';
       host.innerHTML=`
         <div class="absorption-summary-cards">
-          ${r.mode==='manual'
-            ? `<div class="absorption-summary-card"><div class="absorption-summary-label">Density / molar mass</div><div class="absorption-summary-value">${formatAbsorptionNumber(r.densityGcm3,4)} g/cm³ · ${formatAbsorptionNumber(r.molarMassGmol,4)} g/mol</div></div>`
-            : `<div class="absorption-summary-card"><div class="absorption-summary-label">Cell volume</div><div class="absorption-summary-value">${formatAbsorptionNumber(r.volumeA3,4)} Å³</div></div>`}
+          <div class="absorption-summary-card">
+            <div class="absorption-summary-label">Sample</div>
+            <div class="absorption-summary-subgrid absorption-summary-subgrid-2">
+              ${r.mode==='manual'
+                ? `<div><span>Density</span><strong>${formatAbsorptionNumber(r.densityGcm3,4)} g/cm³</strong></div><div><span>Molar mass</span><strong>${formatAbsorptionNumber(r.molarMassGmol,4)} g/mol</strong></div>`
+                : `<div><span>Cell volume</span><strong>${formatAbsorptionNumber(r.volumeA3,4)} Å³</strong></div><div><span>Density</span><strong>${Number.isFinite(r.densityGcm3)?`${formatAbsorptionNumber(r.densityGcm3,4)} g/cm³`:'—'}</strong></div>`}
+            </div>
+          </div>
           <div class="absorption-summary-card absorption-summary-wide">
             <div class="absorption-summary-label">Scattering cross section</div>
             <div class="absorption-summary-subgrid">
@@ -692,7 +712,7 @@ export function createToolbox({
         '# Neutron attenuation (PLANE-TAS)',
         r.mode==='manual'
           ? `# sample: formula ${String($('absorptionFormula')?.value||'').trim()}, density ${num(r.densityGcm3)} g/cm^3, molar mass ${num(r.molarMassGmol)} g/mol`
-          : `# sample: ${status.value}, cell volume ${num(r.volumeA3)} A^3`,
+          : `# sample: ${status.value}, cell volume ${num(r.volumeA3)} A^3, density ${num(r.densityGcm3)} g/cm^3`,
         `# energy_meV: ${num(energyField.value)}, wavelength_A: ${num(lambda)}, wave_vector_A^-1: ${num($('absorptionK')?.value)}`,
         `# macroscopic_cross_section_cm^-1: abs ${num(r.muAbsCmInv)}, coh ${num(r.muCohCmInv)}, incoh ${num(r.muIncohCmInv)}`,
         `# penetration_depth_1/e_cm: abs ${num(r.absorptionLengthCm)}, abs+incoh ${num(r.attenuationLengthCm)}, abs+incoh+coh ${num(r.fullLengthCm)}`,
