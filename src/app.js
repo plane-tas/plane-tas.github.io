@@ -939,6 +939,7 @@ document.querySelector('.sidebar').addEventListener('change',()=>saveLeftPanelSt
   propagationVectorIndices, rad2deg,
   scheduleRecalc, selectedS1Sign, selectedTasSense, tasConvention, tasConventionFromLegacyUiSense, userFacingTasMessage,
   getSelectedCifStructure:()=>selectedCifStructure,
+  selectCifFile:(...args)=>selectCifFile(...args),
   attenuationSummary:(...args)=>neutronManualAttenuationSummary(...args)
 }));
 

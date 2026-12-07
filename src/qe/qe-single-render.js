@@ -352,8 +352,9 @@ function renderSingle(cache,index=0){
   // Lattice indices are conveyed by the oblique U/V grid, not by a distortion.
   const T=p=>unit==='rlu' ? [Number(p[0]),Number(p[1])] : qeXYForUnit(cache,p,unit);
   const boundary=rawBoundary.map(T);
-  const transformedG=cache.Gpoints.map(p=>({...p,...(()=>{const q=T([p.x,p.y]);return {x:q[0],y:q[1]};})()}));
-  const transformedMag=cache.magPoints.map(p=>({...p,...(()=>{const q=T([p.x,p.y]);return {x:q[0],y:q[1]};})()}));
+  // (raw: the physical position, as the regions and dark angles are given)
+  const transformedG=cache.Gpoints.map(p=>({...p,raw:[p.x,p.y],...(()=>{const q=T([p.x,p.y]);return {x:q[0],y:q[1]};})()}));
+  const transformedMag=cache.magPoints.map(p=>({...p,raw:[p.x,p.y],...(()=>{const q=T([p.x,p.y]);return {x:q[0],y:q[1]};})()}));
   const allViewPoints=[...boundary,...transformedG.map(p=>[p.x,p.y]),...transformedMag.map(p=>[p.x,p.y])];
 
   const Qplot=Math.max(1e-6,1.15*Math.max(...allViewPoints.map(p=>Math.max(Math.abs(p[0]),Math.abs(p[1]))),1));
@@ -387,6 +388,17 @@ function renderSingle(cache,index=0){
   const bars=qeColorbarSlots({nuclear:!!cache.cifStructure,magnetic:magneticIntensity,overlay:overlayShown});
   const nuclearBar=bars.nuclear, magneticBar=bars.magnetic;
   const peakHoverAngles=singleMapBraggHoverAngles(cache,cache.hwList[i]);
+  // A peak covers the hover of Accessible Q: its hover also gives the value
+  // of a Sample › Dispersion/Attenuation slice there, on the same conditions
+  // (inside Accessible Q, not in a dark angle shown in the legend).
+  const shownDark=darkPolygonsShown(cache,i);
+  const peakOverlay=p=>{
+    if(!overlayDrawnFor(cache) || !Array.isArray(p.hkl) || !p.raw) return '';
+    const [x,y]=p.raw;
+    if(!insideGrid(rawBoundary,[x],[y])[0]) return '';
+    if(shownDark.length && insideAnyGrid(shownDark,[x],[y])[0]) return '';
+    return overlayValueText(cache,p.hkl,cache.hwList[i]);
+  };
 
   const traces=[
     {
@@ -440,6 +452,7 @@ function renderSingle(cache,index=0){
           const raw=Number.isFinite(p.sf2)?p.sf2:0;
           lines.push(`|F<sub>N</sub>|² = ${(raw/100).toPrecision(6)} barn`,lorentzText(p),`|F<sub>N</sub>|${iSymbol} / max = ${nuclearRelative(p).toFixed(4)}`);
         }
+        lines.push(peakOverlay(p));
         return lines.filter(Boolean).join('<br>');
       }),
       hovertemplate:"%{hovertext}<extra></extra>"
@@ -495,7 +508,7 @@ function renderSingle(cache,index=0){
           size:symbol==="star"?initialMarkerSizes.star:initialMarkerSizes.magnetic,symbol,
           line:{color:"rgb(110,0,0)",width:1.3}},
         hovertext:pts.map(p=>p.label ? [p.label,peakHoverAngles(p),
-          `|F<sub>M</sub>|² = ${(Number(p.fm2)||0).toPrecision(6)} barn`,lorentzText(p),`|F<sub>M</sub>|${iSymbol} / max = ${magneticRelative(p).toFixed(4)}`].filter(Boolean).join('<br>') : p.label),
+          `|F<sub>M</sub>|² = ${(Number(p.fm2)||0).toPrecision(6)} barn`,lorentzText(p),`|F<sub>M</sub>|${iSymbol} / max = ${magneticRelative(p).toFixed(4)}`,peakOverlay(p)].filter(Boolean).join('<br>') : p.label),
         hovertemplate:"%{hovertext}<extra></extra>",
         zorder:10
       });
@@ -504,7 +517,7 @@ function renderSingle(cache,index=0){
     traces.push({
       x:pts.map(p=>p.x),y:pts.map(p=>p.y),mode:"markers",name,
       marker:{color:"red",size:symbol==="star"?initialMarkerSizes.star:initialMarkerSizes.magnetic,symbol},
-      hovertext:pts.map(p=>p.label ? `${p.label}<br>${peakHoverAngles(p)}` : p.label),
+      hovertext:pts.map(p=>p.label ? [p.label,peakHoverAngles(p),peakOverlay(p)].filter(Boolean).join('<br>') : p.label),
       hovertemplate:"%{hovertext}<extra></extra>",
       zorder:10
     });

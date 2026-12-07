@@ -49,7 +49,7 @@ export function parseCorrection2DText(text){
 }
 
 export function installCorrection(ctx){
-  const {deps:{$, calcResolution, num, getSelectedCifStructure, attenuationSummary}, fn}=ctx;
+  const {deps:{$, calcResolution, num, getSelectedCifStructure, selectCifFile, attenuationSummary}, fn}=ctx;
   if(!CORRECTION_ENABLED){
     const tab=$('resolutionTabCorrection');
     if(tab){ tab.hidden=true; tab.classList.add('hidden'); }
@@ -70,7 +70,7 @@ export function installCorrection(ctx){
     let table=null, error='';
     try{
       if(src==='cif'){
-        if(!structure) throw new Error('Select a CIF/mCIF (Sample).');
+        if(!structure) throw new Error('Select a CIF/mCIF.');
         table={lambda:LAMBDA,mu:LAMBDA.map(l=>neutronAbsorptionSummary(structure,l,0).muAttenuationCmInv)};
       }else{
         if(!formula || !density) throw new Error('Enter the formula and the density.');
@@ -263,6 +263,18 @@ export function installCorrection(ctx){
     el.textContent=`${p} %`; el.style.setProperty('--conv-progress',`${p}%`); el.classList.add('convolution-progress-on');
   }
   function message(id,text){ const el=$(id); if(!el) return; el.textContent=text; el.classList.remove('convolution-progress-on'); }
+
+  // Select CIF/mCIF (next to Input mode, as in Neutron Attenuation): the CIF of
+  // the whole page (Sample). A file that cannot be read is said in the
+  // message line of the open view, in this tab.
+  $('corrCifSelectButton')?.addEventListener('click',()=>$('corrCifFileInput')?.click());
+  $('corrCifFileInput')?.addEventListener('change',async()=>{
+    const input=$('corrCifFileInput'), file=input?.files?.[0];
+    if(!file) return;
+    try{ await selectCifFile?.(file); }
+    catch(err){ message($('corrPane1D')?.hidden===false ? 'corrMessage1D' : 'corrMessage2D',`${file.name}: ${err?.message||err}`); }
+    finally{ if(input) input.value=''; }
+  });
 
   async function calculate2D(){
     if(state.busy){ state.run++; state.stop2D?.(); return; }

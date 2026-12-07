@@ -205,7 +205,8 @@
    Absorption). */
 #resolutionCorrectionPane .correction-material{display:flex;flex-wrap:wrap;gap:calc(6px * var(--tas-density)) calc(12px * var(--tas-density));align-items:end;margin-bottom:calc(6px * var(--tas-density))}
 #resolutionCorrectionPane .correction-material label{display:flex;flex-direction:column;gap:calc(2px * var(--tas-density));min-width:0}
-#resolutionCorrectionPane .correction-material :is(select,input){height:2.25em;box-sizing:border-box}
+#resolutionCorrectionPane .correction-material :is(select,input,button){height:2.25em;box-sizing:border-box}
+#resolutionCorrectionPane .correction-material .corr-cif-field.corr-cif-select{white-space:nowrap;flex:0 0 auto;min-width:0}
 #resolutionCorrectionPane .correction-material #corrFormula{width:calc(220px * var(--tas-density))}
 #resolutionCorrectionPane .correction-material #corrDensity{width:calc(110px * var(--tas-density))}
 #resolutionCorrectionPane:has(#corrSource option[value="cif"]:checked) .corr-formula-field{display:none}

@@ -269,6 +269,19 @@ function addPathBraggTraces(cache,traces,paths,xScale){
   // Q, S1 and S2 (and χ, φ for 4-circle) of each peak at ħω = 0, with the
   // same calibration and sign conventions as the Constant E map hover.
   const peakAngles=typeof singleMapBraggHoverAngles==='function' ? singleMapBraggHoverAngles(cache,0) : ()=>'';
+  // A peak covers the hover of Accessible Q–E: its hover also gives the value
+  // of a Sample › Dispersion/Attenuation slice there (ħω = 0), on the same
+  // conditions (inside Accessible Q, not in a dark angle shown in the legend).
+  const hw0=(cache.hwList||[]).reduce((b,h,i,a)=>Math.abs(h)<Math.abs(a[b]) ? i : b,0);
+  const hwStep=(cache.hwList||[]).length>1 ? Math.abs(cache.hwList[1]-cache.hwList[0]) : Infinity;
+  const peakOverlay=p=>{
+    if(!overlayDrawnFor(cache) || !Array.isArray(p.hkl) || !(Math.abs(cache.hwList?.[hw0])<=hwStep/2+1e-9)) return '';
+    const pt=[p.x,p.y];
+    if(!qePointInPolygon(pt,cache.regions[hw0]||[])) return '';
+    const dark=[cache.darkKI?.[hw0],cache.darkKF?.[hw0],cache.darkFixed?.[hw0]].some(list=>(list||[]).some(poly=>qePointInPolygon(pt,poly)));
+    if(dark && qeLegendShown('qeVectorPlot','Dark angle')) return '';
+    return overlayValueText(cache,p.hkl,0);
+  };
   const legendTraces=[], dataTraces=[];
 
   // Nuclear: blue circles without a CIF; |F_N|² shading (white to blue) and
@@ -301,6 +314,7 @@ function addPathBraggTraces(cache,traces,paths,xScale){
           const raw=Number.isFinite(p.sf2)?p.sf2:0;
           lines.push(`|F<sub>N</sub>|² = ${(raw/100).toPrecision(6)} barn`,lorentzText(p),`|F<sub>N</sub>|${iSymbol} / max = ${nuclearRelative(p).toFixed(4)}`);
         }
+        lines.push(peakOverlay(p));
         return lines.filter(Boolean).join('<br>');
       }),
       hovertemplate:'%{hovertext}<extra></extra>'
@@ -321,6 +335,7 @@ function addPathBraggTraces(cache,traces,paths,xScale){
     const hovertext=onlyBar?['']:pts.map(({p})=>{
       const lines=[p.label,'ħω = 0 meV',peakAngles(p)];
       if(magneticIntensity) lines.push(`|F<sub>M</sub>|² = ${(Number(p.fm2)||0).toPrecision(6)} barn`,lorentzText(p),`|F<sub>M</sub>|${iSymbol} / max = ${magneticRelative(p).toFixed(4)}`);
+      lines.push(peakOverlay(p));
       return lines.filter(Boolean).join('<br>');
     });
     if(magneticIntensity){
