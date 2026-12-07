@@ -413,10 +413,13 @@ function updateBraggOrientationPlaneWarning(){
 // Sample orientation > Bragg peak position: peak 1 sets the orientation;
 // peak 2 (shown with Add, hidden with Remove) is only checked.  Its S1 calculated with the current U, V (elastic,
 // as Angle calculation shows it; φ on a four-circle instrument) is compared
-// with the observed one.  About 180° apart means the U-V plane is mirrored
-// (e.g. (0,-1,0) was used as (0,1,0) when the UB matrix was made): swapping
-// U and V fixes it.  Nothing is changed automatically.
-const BRAGG_CHECK_TOL=5;   // deg: "agrees" and "about 180° apart"
+// with the observed one, and with the one of a mirrored U-V plane (W
+// reversed, e.g. (0,-1,0) used as (0,1,0) when the UB matrix was made):
+// swapping U and V fixes that.  With peak 1 fixed, the mirror puts peak 2 at
+// its mirror image across Q1, so the two S1 differ by twice the angle
+// between Q1 and Q2: 180° only when they are perpendicular (not for a*, c*
+// of a monoclinic crystal, at 180° − β).  Nothing is changed automatically.
+const BRAGG_CHECK_TOL=5;   // deg: "agrees" (with either prediction)
 function updateBraggPeakCheck(){
   const box=$('braggCheckMessage');
   if(!box) return;
@@ -447,17 +450,28 @@ function updateBraggPeakCheck(){
   if(![...hkl,observed].every(Number.isFinite)) return pending();
   const plane=hklInCurrentScatteringPlane(hkl);
   if(!plane.ok) return show('Peak 2 is out of the U-V plane','warn');
-  let predicted=NaN;
-  try{
-    const a=elasticAngles(hkl);
-    const fourCircle=currentInstrument()?.instrument_type==='four-circle' && !!a.fourCircle;
-    predicted=Number(fourCircle ? a.fourCircle.phi : a.s1);
-  }catch(_e){}
+  const s1Of=h=>{
+    try{
+      const a=elasticAngles(h);
+      const fourCircle=currentInstrument()?.instrument_type==='four-circle' && !!a.fourCircle;
+      return Number(fourCircle ? a.fourCircle.phi : a.s1);
+    }catch(_e){ return NaN; }
+  };
+  const predicted=s1Of(hkl);
   if(!Number.isFinite(predicted)) return show('Peak 2 cannot be reached','warn');
-  const off=Math.abs(((observed-predicted)%360+540)%360-180);
+  // Peak 2 in the mirrored plane: Q2' = 2 (Q1·Q2)/|Q1|² Q1 − Q2 (the
+  // products with the lattice metric; linear, so in h k l as well).
+  let mirrored=NaN;
+  try{
+    const hkl1=[num('refh'),num('refk'),num('refl')], {rl}=buildResolutionLattice();
+    const q1=hklToQ(rl,hkl1), q2=hklToQ(rl,hkl), q11=dot(q1,q1);
+    if(q11>1e-12){ const f=2*dot(q1,q2)/q11; mirrored=s1Of(hkl1.map((v,i)=>f*v-hkl[i])); }
+  }catch(_e){}
+  const apart=s=>Math.abs(((observed-s)%360+540)%360-180);
+  const off=apart(predicted);
   const by=`Peak 2 off by ${off.toFixed(1)}°`;
   if(off<=BRAGG_CHECK_TOL) return show(`${by}: OK`);
-  if(off>=180-BRAGG_CHECK_TOL) return show(`${by}: flip U and V`,'warn');
+  if(Number.isFinite(mirrored) && apart(mirrored)<=BRAGG_CHECK_TOL) return show(`${by}: flip U and V`,'warn');
   return show(`${by}: check hkl or lattice`,'warn');
 }
 
