@@ -73,6 +73,7 @@ function refreshPositionTableToolbar(){
     const paired=document.querySelector(`#cifAtomDetailedRows [data-cif-atom-uid="${row.dataset.cifAtomUid}"]`);
     if(paired){paired.hidden=!visible;paired.style.display=visible?'':'none';}
   }
+  fn.scheduleAtomAppearanceSync?.();
 }
 function positionSymmetryDraftSignature(){
   return JSON.stringify({sg:Number($('cifSpaceGroup')?.value),
@@ -473,6 +474,14 @@ function addCifAtomRow(values={}, {invalidate=true}={}){
   indexCell.className="cif-atom-cell cif-atom-index";
   indexCell.setAttribute("aria-label","Atom row index");
   row.appendChild(indexCell);
+  // Display only (visibility, size, colour): filled by the Structure
+  // appearance (fn.syncAtomAppearanceCells), never part of the atom data.
+  const visibleCell=document.createElement("div");
+  visibleCell.className="cif-atom-cell cif-atom-look cif-atom-visible-cell";
+  const visible=document.createElement("input");
+  visible.type="checkbox"; visible.className="cif-atom-visible"; visible.checked=true;
+  visible.setAttribute("aria-label","Show this atom");
+  visibleCell.appendChild(visible); row.appendChild(visibleCell);
   const specs=[
     ["element","text",values.element ?? (cifState.structurePositionTableElement==='*'?'':cifState.structurePositionTableElement)],
     ["x","fraction",values.x ?? 0],
@@ -517,9 +526,22 @@ function addCifAtomRow(values={}, {invalidate=true}={}){
     cell.appendChild(input); row.appendChild(cell);
     if(type==="fraction" || type==="biso") validateCifAtomNumericInput(input);
   }
+  const sizeCell=document.createElement("div");
+  sizeCell.className="cif-atom-cell cif-atom-look";
+  const size=document.createElement("input");
+  size.type="number"; size.className="cif-atom-size"; size.min="2"; size.max="30"; size.step="1";
+  size.setAttribute("aria-label","Display size of this atom");
+  sizeCell.appendChild(size); row.appendChild(sizeCell);
+  const colorCell=document.createElement("div");
+  colorCell.className="cif-atom-cell cif-atom-look cif-atom-color-cell";
+  const color=document.createElement("input");
+  color.type="color"; color.className="cif-atom-color";
+  color.setAttribute("aria-label","Color of this atom");
+  colorCell.appendChild(color); row.appendChild(colorCell);
+  fn.bindAtomAppearanceCells?.(row);
   // Click cells to select. Shift selects a range; Ctrl/Cmd toggles rows.
   // The click does not prevent text inputs from receiving focus.
-  row.querySelectorAll(".cif-atom-cell").forEach(cell=>{
+  row.querySelectorAll(".cif-atom-cell:not(.cif-atom-look)").forEach(cell=>{
     cell.addEventListener("click",event=>setCifAtomRowSelection(row,event));
   });
   host.appendChild(row);
@@ -558,6 +580,7 @@ function replaceCifAtomRows(atoms){
   refreshCifAtomRowIndices();
   refreshCifAtomSelectionUI();
   fn.saveCifGeneratorAtomsState();
+  fn.scheduleAtomAppearanceSync?.();
 }
 
 function normalizeCifElement(raw){

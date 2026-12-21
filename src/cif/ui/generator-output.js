@@ -15,7 +15,7 @@ function recalculateGeneratedReflections(){
   const estimateNotice=$('cifReflectionEstimateNotice');
   if(estimateNotice){estimateNotice.hidden=true;estimateNotice.textContent='';}
   if(cifState.liveEditorNuclearInvalid){
-    fn.clearCifReflectionTable('Complete valid Unit Cell / Positions values to calculate nuclear reflections.');
+    fn.clearCifReflectionTable('Complete valid cell and atom values (Cell & atoms) to calculate nuclear reflections.');
     return;
   }
   // Reflections are always calculated up to 2θ = 180°; "within instrument
@@ -156,6 +156,21 @@ function findGeneratorSpaceGroup(parsed){
 
 function loadParsedCifIntoGenerator(parsed,fileName="selected_structure.cif",{message=true}={}){
   if(!parsed) return false;
+  // The table holds one setting of each space group.  A file in another
+  // setting (e.g. origin choice 2, another axis choice) keeps its own
+  // symmetry operations for the calculations, but its sites expanded with the
+  // operations of the table would give another structure.
+  // With the operations of the file when they are those of the same group
+  // (same number of operations, and they give its atoms); else in P1.
+  cifState.editorSettingOperations=null;
+  { const found=findGeneratorSpaceGroup(parsed);
+    if(found && found.number!==1 && Array.isArray(parsed.atoms) && parsed.atoms.length && parsed.atoms.length<=3000 &&
+       !fn.sitesReproduceAtoms(parsed.asymmetricSites,found.operations,parsed.atoms)){
+      const own=parsed.symmetryOperations;
+      if(Array.isArray(own) && own.length===found.operations.length && fn.sitesReproduceAtoms(parsed.asymmetricSites,own,parsed.atoms))
+        cifState.editorSettingOperations={number:found.number,operations:own.map(String)};
+      else parsed=fn.p1EditorStructure(parsed);
+    } }
   const sg=findGeneratorSpaceGroup(parsed);
   if(!sg) return false;
   const lattice=parsed.lattice || {};
@@ -192,7 +207,7 @@ async function loadCifIntoGenerator(file){
   // loader used by the Sample and mCIF Set actions, preserving the original
   // CIF/mCIF text (magnetic loops, propagation vectors, etc.).
   const parsed=fn.loadCifText(text,file.name,{newFile:true});
-  const nuclearEditor=fn.crystallographicStructureFromMcif(parsed,text)||parsed;
+  const nuclearEditor=fn.editorStructureFromMcif(parsed,text);
   const sg=findGeneratorSpaceGroup(nuclearEditor);
   const lattice=nuclearEditor?.lattice||{};
   const validLattice=["a","b","c","alpha","beta","gamma"]

@@ -393,13 +393,14 @@ function bindDynamicSidebarUI(){
     propagationHost.dataset.bound="1";
   }
 
-  $("addPropagationVector")?.addEventListener("click",()=>{
+  $("addPropagationVector")?.addEventListener("click",ev=>{
     const values=propagationVectorValues();
     if(values.length>=MAX_PROPAGATION_VECTORS) return;
     values.push({});
     replacePropagationVectors(values,{recalc:true});
     saveLeftPanelState();
-    revealRange($("propagationVectors")?.lastElementChild,$("addPropagationVector"));
+    // A k added from Structure editor › Spins (data-quiet) does not scroll the sidebar.
+    if(!ev.currentTarget.dataset.quiet) revealRange($("propagationVectors")?.lastElementChild,$("addPropagationVector"));
   });
 
   const backgroundHost=$("backgroundRows");

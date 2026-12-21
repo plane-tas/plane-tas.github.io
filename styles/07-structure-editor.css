@@ -594,3 +594,51 @@
 /* mCIF magnetic cell: one line, the multiple of the Cell. */
 #structurePanel .cif-magnetic-cell-text{margin:6px 0 0;font-size:max(var(--plane-tab-label-font),var(--plane-tab-warning-font));line-height:1.45;color:#000;}
 #structurePanel .cif-magnetic-cell-text[hidden]{display:none;}
+/* Magnetic unit cell (Cell): one read-only line, k, cell and group. */
+#structurePanel .cif-magnetic-cell-text{white-space:pre-wrap}
+/* Spins: Magnetic space group.  Empty: the mCIF is written in P1 (the field
+   shows that and the group of the spins); a name entered or chosen is checked
+   against the spins and used for the mCIF.  The message has its place on
+   the same line, so nothing moves. */
+/* Input file and Output file on two rows (label | button or format | name),
+   then Reload / Generate / Save / Set and the message line.  The wrappers
+   are display:contents, so the four controls share the grid: the button and
+   the format list have one width and every control one height. */
+#structurePanel .generator-files{display:grid;grid-template-columns:auto max-content minmax(0,1fr);grid-auto-rows:1fr;column-gap:calc(8px * var(--tas-density));row-gap:calc(6px * var(--tas-density));align-items:stretch}
+#structurePanel .generator-files-label{align-self:center;white-space:nowrap;font-size:var(--plane-tab-label-font);color:#000}
+/* Fixed places (older narrow-window rules placed these on rows of their own). */
+#structurePanel .generator-files>.generator-files-label:first-child{grid-column:1!important;grid-row:1!important}
+#structurePanel .generator-files>.generator-files-label:not(:first-child){grid-column:1!important;grid-row:2!important}
+#structurePanel .generator-files #cifLoadExisting{grid-column:2!important;grid-row:1!important;width:auto}
+#structurePanel .generator-files :is(#cifGeneratorSourceName,#cifGeneratorStructureSelect){grid-column:3!important;grid-row:1!important}
+#structurePanel .generator-files .cif-output-format-label{grid-column:2!important;grid-row:2!important}
+#structurePanel .generator-files .cif-generator-file-name{grid-column:3!important;grid-row:2!important}
+#structurePanel .generator-files .cif-generator-source-row,
+#structurePanel .generator-files .cif-unified-output-line{display:contents!important}
+#structurePanel .generator-files .cif-generator-source-row>button{white-space:nowrap;height:auto;margin:0;min-width:0}
+#structurePanel .generator-files .cif-generator-source-row>.cif-file-name{min-width:0;width:100%;height:auto;margin:0;box-sizing:border-box;grid-column:3}
+#structurePanel .generator-files .cif-generator-source-row>[hidden],
+#structurePanel .generator-files .cif-generator-source-row>.hidden{display:none!important}
+#structurePanel .generator-files .cif-unified-output-line>label{display:flex;margin:0;min-width:0}
+#structurePanel .generator-files .cif-unified-output-line .cif-output-format-label select{width:100%;height:auto;margin:0;align-self:stretch}
+#structurePanel .generator-files .cif-unified-output-line .cif-generator-file-name{display:flex;margin:0;width:auto}
+#structurePanel .generator-files .cif-unified-output-line .cif-filename-entry{display:flex;flex:1 1 auto;margin:0;align-items:stretch;min-width:0}
+#structurePanel .generator-files .cif-unified-output-line .cif-filename-entry input{flex:1 1 0;min-width:0;width:100%}
+#structurePanel .generator-files .cif-unified-output-line .cif-filename-entry :is(input,.cif-filename-suffix){height:auto;box-sizing:border-box}
+#structurePanel .generator-files .cif-unified-output-line .cif-filename-suffix{display:flex;align-items:center}
+#structurePanel .generator-files-buttons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:calc(8px * var(--tas-density));margin-top:calc(8px * var(--tas-density))}
+#structurePanel .generator-files-buttons>button{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#structurePanel .generator-shared-file>.cif-generator-message{margin-top:calc(6px * var(--tas-density))}
+.cif-preview-actions{display:flex;gap:calc(6px * var(--tas-density));flex:0 0 auto;margin-left:calc(8px * var(--tas-density))}
+.cif-preview-actions button{white-space:nowrap}
+@media (max-width:560px){
+  /* Phones: each label on its own line above its controls. */
+  #structurePanel .generator-files{grid-template-columns:max-content minmax(0,1fr);grid-auto-rows:auto;row-gap:calc(4px * var(--tas-density))}
+  #structurePanel .generator-files>.generator-files-label:first-child{grid-column:1/-1!important;grid-row:1!important}
+  #structurePanel .generator-files>.generator-files-label:not(:first-child){grid-column:1/-1!important;grid-row:3!important;margin-top:calc(4px * var(--tas-density))}
+  #structurePanel .generator-files #cifLoadExisting{grid-column:1!important;grid-row:2!important}
+  #structurePanel .generator-files :is(#cifGeneratorSourceName,#cifGeneratorStructureSelect){grid-column:2!important;grid-row:2!important}
+  #structurePanel .generator-files .cif-output-format-label{grid-column:1!important;grid-row:4!important}
+  #structurePanel .generator-files .cif-generator-file-name{grid-column:2!important;grid-row:4!important}
+  #structurePanel .generator-files-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

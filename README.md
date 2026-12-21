@@ -41,10 +41,11 @@ PLANE-TAS is a browser-based tool for planning neutron triple-axis spectrometer 
 
 ### Structure editor and reflections
 
-- Load and visualize CIF and mCIF structure files. The file selected in the sidebar and in the CIF/mCIF Generator is the same. A file with several structures (multi-phase, e.g. the sample and its Al can) uses one of them: the first, or the one chosen under the file name (CIF/mCIF Generator, Neutron Attenuation).
-- Edit cell parameters, atomic positions (with Biso/Uij), spin vectors, atom appearance, bonds, and polyhedral display settings.
+- Load and visualize CIF and mCIF structure files. The file selected in the sidebar and in the CIF/mCIF Generator is the same. A file with several structures (multi-phase, e.g. the sample and its Al can) uses one of them: the first, or the one chosen in the file name of the CIF/mCIF Generator (a list for such a file) or under the file name in Neutron Attenuation.
+- Edit the cell and the atoms in one tab (**Cell & atoms**: space group on one line, lattice parameters on the next, then the atom table with Biso/Uij and the visibility, size and color of each site or atom), spin vectors, bonds, and polyhedral display settings.
 - Separate **Crystallographic** and **Magnetic** unit-cell fields for imported mCIF structures when available. Structure's Min/Max coordinates refer to the selected unit cell.
-- In the Spins editor, **Symmetry operations** shows independent magnetic sites and **Manual** shows the expanded magnetic sites; nonmagnetic atoms remain in the structure.
+- In the Spins editor, **Propagation vector** shows independent magnetic sites and **Manual** shows the expanded magnetic sites; nonmagnetic atoms remain in the structure.
+- **Magnetic space group** above the Spins table (commensurate structures): **Identify** enters the group of the spins, and the mCIF is written with it; the empty field means P1.
 - **Nuclear and magnetic Bragg reflections** as a table or graph: |F<sub>N</sub>|², |F<sub>M</sub>|², magnetic form factor, Lorentz factor, multiplicity, 2θ, Q and d. Magnetic intensities use the dipole approximation and a single magnetic domain, with the same Debye–Waller factor as the nuclear calculation; absorption, extinction and instrument corrections are not included.
 - Generate, preview, download and set **CIF** and **mCIF** output.
 
@@ -53,8 +54,8 @@ PLANE-TAS is a browser-based tool for planning neutron triple-axis spectrometer 
 - **Single-k structures only.** For the Collinear, Helical and Sinusoidal types the propagation vector must be an exact fraction with denominator at most 24 (enter `1/3`, not `0.33`).
 - **Incommensurate single-k structures** of a nonmagnetic CIF use the **Incommensurate** structure type: k is used as entered and each atom of the cell is given M0, M1, M2 (components along a, b, c) and a phase, M(r) = M0 + M1 cos(2πk·r − φ) + M2 sin(2πk·r − φ); M0 is a uniform moment (e.g. conical structures). Magnetic satellites G ± k (and the M0 contribution at G) are calculated for one magnetic domain, and the mCIF is written in the superspace group P1.1'(abg)0s, or P1(abg)0 with M0 (all atoms listed, symmetry not identified).
 - **Multi-k magnetic structures are not supported** for magnetic reflections or mCIF export. An incommensurate single-k mCIF can be loaded to view the structure and to calculate nuclear reflections and its magnetic satellites G ± k (from the Fourier components of the file, one magnetic domain). Additional propagation vectors in the sidebar only mark magnetic-peak positions on the Q–E maps.
-- **mCIF output is always written in magnetic space group P1** (a commensurate supercell with all moments listed). The magnetic space group (BNS) is not identified.
-- Moments of a loaded mCIF can be edited while keeping the magnetic symmetry given in the file. This is distinct from generating a new P1 mCIF.
+- **mCIF output of a commensurate structure is written in P1** (every atom and moment) unless a magnetic space group is entered above the Spins table (by **Identify** or by hand). The name follows the definition of the BNS symbols (no serial BNS number); it is checked against the spins, and the mCIF is then written with the symmetry operations (with or without time reversal) that leave all atoms and moments unchanged and the atoms and moments not related by them.
+- Moments of a loaded mCIF can be edited while keeping the magnetic symmetry given in the file. This is distinct from generating a new mCIF.
 - For an imported mCIF, the parent crystallographic cell is reconstructed from explicit cell-transformation data where possible. For k = 0 without a cell transformation, the magnetic cell is the nuclear cell (P1 is used as the calculation basis when no parent space group is given). If a diagonal candidate is independently verified from atomic translations and k, it is labeled **Estimated** and nuclear peaks use the estimated structure. If a reliable parent cannot be determined, nuclear reflections are not calculated; a parent cell is **not** deduced from BNS alone.
 
 ### Script and time estimate
@@ -73,7 +74,7 @@ PLANE-TAS is a browser-based tool for planning neutron triple-axis spectrometer 
 
 ## Browser data and recovery
 
-- User-edited structure, spin and display settings are stored in the browser. Use **Reload current file** to discard edits and re-read the original CIF/mCIF. Keep a separate copy of important input files.
+- User-edited structure, spin and display settings are stored in the browser. Use **Reload** to discard edits and re-read the original CIF/mCIF. Keep a separate copy of important input files.
 - If the application cannot recover after an interrupted rendering session, reopen the application URL with `?tas-safe-reset=1` appended (or `&tas-safe-reset=1` if the URL already contains a query). This clears the application's saved `tas-` settings and can discard unsaved edits. Then reopen the normal URL and reload the CIF/mCIF as needed.
 - If that does not help, open your browser's Developer Tools → **Application/Storage** → **Local Storage** and **Session Storage** for the PLANE-TAS page, remove keys beginning with `tas-`, then reload. Do **not** clear unrelated sites' storage.
 

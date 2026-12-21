@@ -26,6 +26,7 @@ import {installReflectionTable} from './ui/reflection-table.js';
 import {installGeneratorOutput} from './ui/generator-output.js';
 import {installMcifGenerator} from './ui/mcif-generator.js';
 import {installGeneratorInit} from './ui/generator-init.js';
+import {installColorPalette} from './ui/color-palette.js';
 
 // Extracted from app.js without changing calculation/display behavior.
 // Dependencies are injected by app.js to keep module boundaries explicit.
@@ -51,6 +52,7 @@ export function createCifUI(deps){
   installSpinTable(ctx);
   installMagneticModel(ctx);
   installBondRules(ctx);
+  installColorPalette(ctx);
   installStructureTraces(ctx);
   installMomentTraces(ctx);
   installViewerControls(ctx);

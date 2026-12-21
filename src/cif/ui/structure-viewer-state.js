@@ -100,10 +100,11 @@ cifState.importedOriginalQ=[];
 cifState.modifiedMagneticDraft=null;
 
 cifState.STRUCTURE_EDITOR_TAB_KEY="tas-simulator-structure-editor-active-tab-v1";
-const VALID_STRUCTURE_EDITOR_TABS=["cell","positions","appearance","spins","bonds"];
+const VALID_STRUCTURE_EDITOR_TABS=["cell","spins","bonds"];
 function rememberedStructureEditorTab(){
   try{
     const value=localStorage.getItem(cifState.STRUCTURE_EDITOR_TAB_KEY);
+    // Cell, Positions and Atoms are one tab now (stored older names).
     return VALID_STRUCTURE_EDITOR_TABS.includes(value)?value:"cell";
   }catch(_e){return "cell";}
 }
@@ -262,6 +263,7 @@ function saveStructureViewerState(){
       atomSiteVisible:Object.fromEntries(cifState.atomSiteVisibility),
       moments:Object.fromEntries(cifState.structureMomentSettings),
       momentStructureType:cifState.structureMomentStructureType,
+      magneticGroupName:String($('cifMagneticGroupInput')?.value||''),
       momentRotationAxis:cifState.structureMomentRotationAxis,
       momentChirality:cifState.structureMomentChirality,
       momentPropagationIndex:cifState.structureMomentPropagationIndex,
@@ -363,6 +365,10 @@ function restoreStructureViewerState(){
     if(["CW","CCW"].includes(String(saved.momentChirality||""))) cifState.structureMomentChirality=String(saved.momentChirality);
     { const n=Number(saved.momentPropagationIndex); cifState.structureMomentPropagationIndex=Number.isInteger(n)&&n>0?n:0; }
     cifState.structureSpinEditingMode=saved.spinEditingMode==="individual"?"individual":"sites";
+    // The former Magnetic space group type: Collinear with Manual spins (the moments stay).
+    // Magnetic space group entered above the Spins table.
+    if($("cifMagneticGroupInput") && typeof saved.magneticGroupName==="string") $("cifMagneticGroupInput").value=saved.magneticGroupName;
+    if(String(saved.momentStructureType||"")==="magnetic-group"){ cifState.structureMomentStructureType="collinear"; cifState.structureSpinEditingMode="individual"; }
     cifState.structureSpinTableElement=String(saved.spinTableElement||"*");
     // Editor navigation is a global UI preference, not structure-specific data.
     cifState.structureConfigActiveTab=rememberedStructureEditorTab();

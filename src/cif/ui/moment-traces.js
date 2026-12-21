@@ -84,7 +84,9 @@ function updateStructureEditorKNote(){
     note.className='cif-structure-editor-note';
     note.setAttribute('aria-live','polite');
   }
-  if(table){ if(note.nextElementSibling!==table) table.parentElement.insertBefore(note,table); }
+  // Above the Magnetic space group row, which sits just above the table.
+  const anchor=(table && $('cifMagneticGroupRow')?.parentElement===table.parentElement) ? $('cifMagneticGroupRow') : table;
+  if(table){ if(note.nextElementSibling!==anchor) table.parentElement.insertBefore(note,anchor); }
   else if(note.parentElement!==section) section.appendChild(note);
   const lines=[];
   const q=effectivePropagationVectorForStructure();
@@ -94,7 +96,7 @@ function updateStructureEditorKNote(){
   // Incommensurate type, whose M0, M1, M2 are a, b, c components).
   const cartesian=icm || cifState.structureMomentDirectionMode!=='polar';
   lines.push({text:cartesian
-    ? 'a, b, c: components along unit vectors parallel to a, b and c (μB), as in mCIF. They are not orthogonal in a non-orthogonal cell.'
+    ? 'a, b, c: components (μB) along the a, b, c axes, as in mCIF.'
     : 'Polar: (θ, φ) = (0, 0) is parallel to c (to c* when α or β ≠ 90°) and (90, 0) to a; φ turns from a toward b.',cls:'info'});
   if(icm && !q.count){
     lines.push({text:'Incommensurate: enter a propagation vector k.',cls:'warn'});
@@ -137,7 +139,8 @@ function bindStructureK1Inputs(){
       let sidebar=$(`q1_${axis}`);
       // Typing k1 here without any propagation vector adds k1 in the sidebar.
       if(!sidebar && String(target.value).trim()){
-        $('addPropagationVector')?.click();
+        const add=$('addPropagationVector');
+        if(add){ add.dataset.quiet='1'; try{ add.click(); }finally{ delete add.dataset.quiet; } }
         sidebar=$(`q1_${axis}`);
       }
       if(!sidebar)return;

@@ -85,11 +85,32 @@ function spinMatch(a,b,tol=0.0002){return a.every((x,i)=>near(x,b[i],tol*Math.ma
 function findSite(sites,pos,element,occ){
   return sites.findIndex(s=>s.element===element && near(s.occupancy,occ,1e-5) && s.pos.every((v,i)=>nearFrac(v,pos[i])));
 }
-function validOperation(sites,op){
+// Sites by position (cells of 1/500), so that a site is found without going
+// through the whole list (large magnetic cells).
+const GRID=500;
+function siteIndex(sites){
+  const map=new Map();
+  sites.forEach((s,i)=>{
+    const k=s.pos.map(v=>Math.floor(wrap(v)*GRID)%GRID).join(',');
+    if(!map.has(k)) map.set(k,[]);
+    map.get(k).push(i);
+  });
+  return map;
+}
+function findIndexed(sites,index,pos,element,occ){
+  const c=pos.map(v=>Math.floor(wrap(v)*GRID)%GRID);
+  for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) for(let k=-1;k<=1;k++){
+    const list=index.get(`${(c[0]+i+GRID)%GRID},${(c[1]+j+GRID)%GRID},${(c[2]+k+GRID)%GRID}`);
+    if(!list) continue;
+    for(const n of list){ const s=sites[n]; if(s.element===element && near(s.occupancy,occ,1e-5) && s.pos.every((v,m)=>nearFrac(v,pos[m]))) return n; }
+  }
+  return -1;
+}
+function validOperation(sites,op,index){
   const factor=op.parity*det(op.R);
   for(const s of sites){
     const to=matVec(op.R,s.pos).map((v,i)=>wrap(v+op.t[i]));
-    const idx=findSite(sites,to,s.element,s.occupancy);
+    const idx=index ? findIndexed(sites,index,to,s.element,s.occupancy) : findSite(sites,to,s.element,s.occupancy);
     if(idx<0 || !spinMatch(matVec(op.R,s.moment).map(x=>x*factor),sites[idx].moment))return false;
   }
   return true;
@@ -109,6 +130,7 @@ function toCrystal(cart,l){
 function catalogOps(sites,parentOps,N){
   const candidates=[];
   const unique=new Set();
+  const index=siteIndex(sites);
   for(const parent of parentOps){
     const R=parent.R.map((row,i)=>row.map((x,j)=>x*N[j]/N[i]));
     if(R.some(row=>row.some(x=>!near(x,Math.round(x),1e-8))))continue;
@@ -120,7 +142,7 @@ function catalogOps(sites,parentOps,N){
       for(const parity of [1,-1]){
         const op={R,t,parity};const key=R.flat().join(',')+';'+t.map(x=>Math.round(x*1e7)).join(',')+';'+parity;
         if(unique.has(key))continue; unique.add(key);
-        if(validOperation(sites,op))candidates.push(op);
+        if(validOperation(sites,op,index))candidates.push(op);
       }
     }
   }
@@ -151,7 +173,7 @@ function nuclearOperationsFromMagnetic(ops){
   }
   return [...unique.values()];
 }
-export function exportCommensurateMcif({source,structure,settings,individualSettings=null,q=[0,0,0],mode='collinear',axis=[0,0,1],chirality='CCW',fallbackOperations=[],p1Only=false}){
+export function exportCommensurateMcif({source,structure,settings,individualSettings=null,q=[0,0,0],mode='collinear',axis=[0,0,1],chirality='CCW',fallbackOperations=[],p1Only=false,nameGroup=null}){
   if(structure?.magnetic)throw new Error('For an imported mCIF use the existing moment-update export.');
   if(!Array.isArray(structure?.atoms)||!structure.atoms.length)throw new Error('CIF atomic sites are missing.');
   if(!Array.isArray(q)||q.length!==3||q.some(x=>!Number.isFinite(x)))throw new Error('Invalid propagation vector.');
@@ -192,38 +214,59 @@ export function exportCommensurateMcif({source,structure,settings,individualSett
     if(ix>=0){if(!spinMatch(dedup[ix].moment,s.moment))throw new Error(`Conflicting moments on one ${s.element} site: use per-atom spins.`);}
     else dedup.push(s);
   }
-  // Public Generator mCIF mode deliberately uses magnetic P1. Do not infer
-  // BNS symmetry from a nuclear space-group setting or from user-entered spins.
+  const parentGroup=parentSpaceGroupMetadata(source);
+  const written=writeMagneticCell({sites:dedup,lattice,parentOps:parseSpatialOperations(source,fallbackOperations),N,p1Only,nameGroup,
+    comment:'# Commensurate magnetic supercell generated from user-entered moments.',
+    parentLines:[...parentGroup,
+      // magCIF child_transform records the actual magnetic supercell relative
+      // to the nuclear parent. _cell_length_* remains the child-cell lattice.
+      ...(parentGroup.length ? [
+        "_parent_space_group.transform_Pp_abc 'a,b,c;0,0,0'",
+        `_parent_space_group.child_transform_Pp_abc '${N.map((n,i)=>n===1?['a','b','c'][i]:`${n}${['a','b','c'][i]}`).join(',')};0,0,0'`
+      ] : [])],
+    kComment:`# Original k: ${q.join(' ')}`,
+    kLines:[`k1 [${q.map(fmt).join(' ')}]`]});
+  return {...written,supercell:N,approximatedQ:chosen,ambiguousSites};
+}
+// Write a magnetic cell (sites: every atom of the cell with its moment along
+// the normalized cell axes) as an mCIF.  Magnetic symmetry: the candidate
+// operations (parentOps, in the cell with N parent cells; with or without
+// time reversal, and the translations of the magnetic cell) that keep every
+// atom and moment.  Nothing is inferred beyond this check; P1 on request
+// (p1Only).  The BNS name follows from these operations (nameGroup,
+// magnetic-group-name.js); none when it cannot be decided.  The file is read
+// back and compared with the sites before it is returned.
+function writeMagneticCell({sites:dedup,lattice,parentOps,N=[1,1,1],p1Only=false,nameGroup=null,comment='',kComment='',parentLines=[],kLines=[]}){
   const ops=p1Only ? [{R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0],parity:1}] :
-    catalogOps(dedup,parseSpatialOperations(source,fallbackOperations),N);
+    catalogOps(dedup,parentOps,N);
+  const isP1=ops.length===1;
+  let group=null;
+  if(!isP1 && typeof nameGroup==='function'){
+    try{ group=nameGroup(ops.map(o=>({R:o.R.map(r=>r.map(Math.round)),t:o.t.slice(),parity:o.parity})),lattice)||null; }catch(_e){ group=null; }
+  }
   const seen=new Set(),reps=[];
   for(let i=0;i<dedup.length;i++){
     if(seen.has(i))continue;
     const site=dedup[i];reps.push(site);
     for(const op of ops){const pos=matVec(op.R,site.pos).map((v,j)=>wrap(v+op.t[j]));const k=findSite(dedup,pos,site.element,site.occupancy);if(k>=0)seen.add(k);}
   }
-  const parentGroup=parentSpaceGroupMetadata(source);
   const nuclearOperations=nuclearOperationsFromMagnetic(ops);
   // CIF2 header and MAGNDATA-style layout so that FullProf (mCIF_to_PCR),
   // VESTA and other magCIF readers accept the file.
-  const lines=['#\\#CIF_2.0',`data_generated_magnetic_structure`, '# Commensurate magnetic supercell generated from user-entered moments.', '# Magnetic symmetry operators were checked against every decorated atomic site.',`# Original k: ${q.join(' ')}`,
+  const lines=['#\\#CIF_2.0',`data_generated_magnetic_structure`, comment, '# Magnetic symmetry operators were checked against every decorated atomic site.',...(kComment ? [kComment] : []),
     `_cell_length_a ${dec(lattice.a)}` ,`_cell_length_b ${dec(lattice.b)}` ,`_cell_length_c ${dec(lattice.c)}`,
     `_cell_angle_alpha ${dec(lattice.alpha)}`,`_cell_angle_beta ${dec(lattice.beta)}`,`_cell_angle_gamma ${dec(lattice.gamma)}`,
-    ...parentGroup,
-    // magCIF child_transform records the actual magnetic supercell relative
-    // to the nuclear parent. _cell_length_* remains the child-cell lattice.
-    ...(parentGroup.length ? [
-      "_parent_space_group.transform_Pp_abc 'a,b,c;0,0,0'",
-      `_parent_space_group.child_transform_Pp_abc '${N.map((n,i)=>n===1?['a','b','c'][i]:`${n}${['a','b','c'][i]}`).join(',')};0,0,0'`
-    ] : []),
-    ...(p1Only ? ["_space_group_IT_number 1", "_space_group_name_H-M_alt 'P 1'"] : []),
-    // Magnetic P1 is BNS 1.1; other groups are not classified here.
-    ...(p1Only ? ['_space_group_magn.number_BNS 1.1','_space_group_magn.name_BNS "P1"'] : ["_space_group_magn.name_BNS '?'"]),'',
+    ...parentLines,
+    ...(isP1 ? ["_space_group_IT_number 1", "_space_group_name_H-M_alt 'P 1'"] : []),
+    // Magnetic P1 is BNS 1.1.  Other groups: the BNS name built from the
+    // operations (no serial number), or '?' when it could not be decided.
+    ...(isP1 ? ['_space_group_magn.number_BNS 1.1','_space_group_magn.name_BNS "P1"']
+      : [`_space_group_magn.name_BNS ${group?.name ? `"${group.name}"` : "'?'"}`]),'',
     // Explicit ordinary-space-group operations let non-magnetic CIF readers
     // retain the nuclear symmetry instead of silently falling back to P1.
     'loop_', '_space_group_symop_id', '_space_group_symop_operation_xyz',
     ...nuclearOperations.map((op,i)=>`${i+1} ${op}`), '',
-    'loop_', '_parent_propagation_vector.id', '_parent_propagation_vector.kxkykz', `k1 [${q.map(fmt).join(' ')}]`, '',
+    ...(kLines.length ? ['loop_', '_parent_propagation_vector.id', '_parent_propagation_vector.kxkykz', ...kLines, ''] : []),
     // Unquoted operators and an explicit centering loop, as in MAGNDATA files.
     'loop_','_space_group_symop_magn_operation.id','_space_group_symop_magn_operation.xyz',...ops.map((o,i)=>`${i+1} ${opText(o)}`),'',
     'loop_','_space_group_symop_magn_centering.id','_space_group_symop_magn_centering.xyz','1 x,y,z,+1','',
@@ -258,5 +301,38 @@ export function exportCommensurateMcif({source,structure,settings,individualSett
     const moment=found.magneticMoment||[0,0,0];
     if(!spinMatch(moment,site.moment,0.0003))throw new Error(`Export check failed: ${site.element} moment differs.`);
   }
-  return {text,supercell:N,approximatedQ:chosen,atomCount:dedup.length,representatives:reps.length,operationCount:ops.length,ambiguousSites};
+  const momentCount=reps.filter(s=>s.moment.some(x=>Math.abs(x)>1e-8)).length;
+  return {text,atomCount:dedup.length,representatives:reps.length,momentCount,operationCount:ops.length,
+    groupName:isP1 ? 'P1' : (group?.name||null),groupNames:isP1 ? ['P1'] : (group?.names||[])};
+}
+// A loaded commensurate mCIF written again from its own magnetic cell: the
+// candidate operations are those of the file (with or without time
+// reversal), so nothing depends on rebuilding the parent structure (origin
+// choice, non-diagonal magnetic cells, several k).  atoms: every atom of the
+// magnetic cell {x,y,z,element,occupancy,Biso,Uaniso,sourceLabel,moment}
+// (moment along the normalized cell axes).
+export function exportMagneticCellMcif({source,lattice,atoms,p1Only=false,nameGroup=null}){
+  const doc=parseCifDocument(source);
+  const column=tag=>{ for(const loop of doc.loops){ const name=loop.tags.find(t=>t.toLowerCase()===tag); if(name) return loop.rows.map(r=>String(r[name])); } return []; };
+  const parse=entry=>{ const p=String(entry).split(','); if(p.length<3) return null;
+    try{ const parts=p.slice(0,3).map(parseLinear); const R=parts.map(x=>x.R), t=parts.map(x=>x.t); return Math.abs(det(R))===1 ? {R,t} : null; }catch(_e){ return null; } };
+  const base=column('_space_group_symop_magn_operation.xyz').map(parse).filter(Boolean);
+  const centering=column('_space_group_symop_magn_centering.xyz').map(parse).filter(Boolean);
+  if(!base.length) base.push({R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]});
+  if(!centering.length) centering.push({R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]});
+  const parentOps=[];
+  for(const c of centering) for(const o of base) parentOps.push({R:o.R,t:o.t.map((v,i)=>wrap(v+c.t[i]))});
+  const sites=[];
+  for(const atom of atoms){
+    const s={pos:[atom.x,atom.y,atom.z].map(wrap),element:atom.element,occupancy:atom.occupancy,Biso:Number(atom.Biso)||0,
+      Uaniso:atom.Uaniso||null,moment:atom.moment.map(Number),sourceLabel:atom.sourceLabel};
+    if(s.moment.some(v=>!Number.isFinite(v))) throw new Error(`Invalid moment for ${atom.sourceLabel}.`);
+    if(findSite(sites,s.pos,s.element,s.occupancy)<0) sites.push(s);
+  }
+  // Parent structure and propagation vectors as in the file.
+  const lines=String(source).split(/\r?\n/);
+  const parentLines=lines.filter(l=>/^_parent_space_group\.(name_H-M_alt|IT_number|transform_Pp_abc|child_transform_Pp_abc)\s/i.test(l)).map(l=>l.trim());
+  const kLines=lines.filter(l=>/^\s*k\d+\s+\[[^\]]*\]\s*$/.test(l)).map(l=>l.trim());
+  return writeMagneticCell({sites,lattice,parentOps,N:[1,1,1],p1Only,nameGroup,
+    comment:'# Commensurate magnetic structure of a loaded mCIF, written from its magnetic cell.',parentLines,kLines});
 }

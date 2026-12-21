@@ -7,7 +7,7 @@ export function installMcifParentCell(ctx){
     parseNumericValue
   }, state:cifState, fn}=ctx;
   Object.assign(fn,{
-    crystallographicStructureFromMcif, estimatedParentIndexingFromMcif,
+    crystallographicStructureFromMcif, editorStructureFromMcif, sitesReproduceAtoms, p1EditorStructure, estimatedParentIndexingFromMcif,
     parentNuclearStructureFromMcif, propagationVectorsFromMcif
   });
 
@@ -165,6 +165,116 @@ function originalParentSpaceGroup(text){
 }
 // The magnetic P1 export lists *all* sites. Before using parent symmetry in
 // the editable nuclear cell, collapse those expanded sites into true orbits.
+// Whether the sites, expanded by the operations ("x,y,z" strings), give the
+// atoms exactly: every image is an atom of the same element, no two sites
+// share an image, and no atom is left out.
+function sitesReproduceAtoms(sites,operations,atoms){
+  if(!Array.isArray(sites)||!sites.length||!Array.isArray(atoms)||!atoms.length||!Array.isArray(operations)) return false;
+  const wrap=v=>((v%1)+1)%1;
+  const near=(a,b)=>Math.abs(wrap(a-b+0.5)-0.5)<1e-3;
+  const fraction=t=>{ const [a,b]=String(t).split('/'); return b!==undefined ? Number(a)/Number(b) : Number(a); };
+  const parsed=[];
+  for(const op of operations){
+    const rows=String(op).split(',');
+    if(rows.length!==3) return false;
+    parsed.push(rows.map(expression=>{
+      const row=[0,0,0]; let shift=0;
+      for(const term of expression.replace(/\s/g,'').replace(/-/g,'+-').split('+').filter(Boolean)){
+        const symbol=term.match(/[xyz]/);
+        if(!symbol) shift+=fraction(term);
+        else{ const c=term.replace(symbol[0],''); row['xyz'.indexOf(symbol[0])]+=fraction(!c||c==='+'?'1':c==='-'?'-1':c); }
+      }
+      return {row,shift};
+    }));
+  }
+  const same=(p,q)=>near(p[0],q[0]) && near(p[1],q[1]) && near(p[2],q[2]);
+  const used=new Array(atoms.length).fill(false);
+  const positions=atoms.map(a=>[Number(a.x),Number(a.y),Number(a.z)]);
+  for(const site of sites){
+    const xyz=[Number(site.x),Number(site.y),Number(site.z)];
+    const orbit=[];
+    for(const op of parsed){
+      const pos=op.map(({row,shift})=>row[0]*xyz[0]+row[1]*xyz[1]+row[2]*xyz[2]+shift);
+      if(!orbit.some(q=>same(q,pos))) orbit.push(pos);
+    }
+    for(const pos of orbit){
+      const i=positions.findIndex((q,j)=>!used[j] && atoms[j].element===site.element && same(q,pos));
+      if(i<0) return false;
+      used[i]=true;
+    }
+  }
+  return used.every(Boolean);
+}
+// The crystal structure of an mCIF for the Structure editor: its parent
+// structure when the file defines one that can be converted; else the cell of
+// the file with its own sites when the space group reproduces its atoms; else
+// that cell in P1 with every atom (calculation basis only).  Never a space
+// group applied to sites it does not fit.
+function editorStructureFromMcif(parsed,text){
+  if(!parsed?.magnetic) return parsed;
+  const parent=crystallographicStructureFromMcif(parsed,text);
+  if(parent) return parent;
+  if(!Array.isArray(parsed.atoms) || !parsed.atoms.length || parsed.atoms.length>3000) return parsed;
+  const sg=fn.findGeneratorSpaceGroup?.(parsed);
+  if(sg && sitesReproduceAtoms(parsed.asymmetricSites,sg.operations,parsed.atoms)) return parsed;
+  return p1EditorStructure(parsed);
+}
+// A structure in P1 with every atom of its cell as a site.
+function p1EditorStructure(parsed){
+  const wrap=v=>((v%1)+1)%1, near=(a,b)=>Math.abs(wrap(a-b+0.5)-0.5)<1e-4;
+  const sites=[];
+  for(const atom of parsed.atoms){
+    const occupancy=Number(atom.occupancy??1);
+    if(sites.some(s=>s.element===atom.element && Math.abs(Number(s.occupancy??1)-occupancy)<1e-5 &&
+        near(s.x,Number(atom.x)) && near(s.y,Number(atom.y)) && near(s.z,Number(atom.z)))) continue;
+    sites.push({element:atom.element,label:atom.sourceLabel||atom.element,x:wrap(Number(atom.x)),y:wrap(Number(atom.y)),z:wrap(Number(atom.z)),
+      occupancy,Biso:atom.Biso??0,Uaniso:atom.Uaniso??null});
+  }
+  return {...parsed,spaceGroupNumber:1,spaceGroup:'P1 (calculation basis only)',asymmetricSites:sites,asymmetricSiteCount:sites.length};
+}
+// Whether every operation ("x,y,z" strings) sends every atom onto an atom of
+// the same element and occupancy.
+function operationsFitAtoms(atoms,operations){
+  if(!Array.isArray(atoms)||!atoms.length||!Array.isArray(operations)) return false;
+  const wrap=v=>((v%1)+1)%1, G=200;
+  const cell=v=>Math.round(wrap(v)*G)%G;
+  const index=new Map();
+  for(const atom of atoms){
+    const key=[atom.x,atom.y,atom.z].map(v=>cell(Number(v))).join(',');
+    if(!index.has(key)) index.set(key,[]);
+    index.get(key).push(atom);
+  }
+  const near=(a,b)=>Math.abs(wrap(a-b+0.5)-0.5)<1e-3;
+  const found=(pos,atom)=>{
+    const c=pos.map(cell);
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++){
+      for(const other of index.get(`${(c[0]+i+G)%G},${(c[1]+j+G)%G},${(c[2]+k+G)%G}`)||[])
+        if(other.element===atom.element && Math.abs(Number(other.occupancy??1)-Number(atom.occupancy??1))<1e-5 &&
+           near(Number(other.x),pos[0]) && near(Number(other.y),pos[1]) && near(Number(other.z),pos[2])) return true;
+    }
+    return false;
+  };
+  const fraction=t=>{ const [a,b]=String(t).split('/'); return b!==undefined ? Number(a)/Number(b) : Number(a); };
+  for(const op of operations){
+    const rows=String(op).split(',');
+    if(rows.length!==3) return false;
+    const parsed=rows.map(expression=>{
+      const row=[0,0,0]; let shift=0;
+      for(const term of expression.replace(/\s/g,'').replace(/-/g,'+-').split('+').filter(Boolean)){
+        const symbol=term.match(/[xyz]/);
+        if(!symbol) shift+=fraction(term);
+        else{ const c=term.replace(symbol[0],''); row['xyz'.indexOf(symbol[0])]+=fraction(!c||c==='+'?'1':c==='-'?'-1':c); }
+      }
+      return {row,shift};
+    });
+    for(const atom of atoms){
+      const xyz=[Number(atom.x),Number(atom.y),Number(atom.z)];
+      const pos=parsed.map(({row,shift})=>row[0]*xyz[0]+row[1]*xyz[1]+row[2]*xyz[2]+shift);
+      if(!found(pos,atom)) return false;
+    }
+  }
+  return true;
+}
 function parentSiteOrbitRepresentatives(atoms,operations){
   if(!Array.isArray(atoms)||!atoms.length)return [];
   if(atoms.length>3000 || !Array.isArray(operations)||operations.length>192) return null;
@@ -212,10 +322,16 @@ function crystallographicStructureFromMcif(parsed,text){
   // indexing/calculation fallback, NOT a claim that the parent SG is P1.
   // k = 0 without a parent space group: the cell is certain, P1 is the basis.
   if(!sg && !nuclear.parentCellEstimated && !nuclear.parentCellKZero)return null;
-  const operations=sg?.operations||['x,y,z'];
+  // The table holds one setting of each space group (e.g. origin choice 1).
+  // When the parent of the file is in another one (origin choice 2, another
+  // axis choice), the operations of the table are not symmetries of its
+  // atoms: P1 is then the calculation basis (every atom listed), never a
+  // structure rebuilt with operations that do not fit.
+  const fits=!!sg && operationsFitAtoms(nuclear.atoms,sg.operations);
+  const operations=fits ? sg.operations : ['x,y,z'];
   const sites=parentSiteOrbitRepresentatives(nuclear.atoms,operations);
   if(!sites?.length)return null;
-  return {...nuclear,spaceGroupNumber:sg?.number||1,spaceGroup:sg?(parent.name||sg.hm):'P1 (calculation basis only)',
+  return {...nuclear,spaceGroupNumber:fits?sg.number:1,spaceGroup:fits?(parent.name||sg.hm):'P1 (calculation basis only)',
     asymmetricSites:sites,asymmetricSiteCount:sites.length,
     symmetryOperationCount:operations.length};
 }

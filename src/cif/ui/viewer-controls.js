@@ -180,15 +180,14 @@ function requestStructureTableHeightSync(){
     const twoColumns=getComputedStyle(generator).gridTemplateColumns.split(' ').length>1;
     const rightBottom=reference.getBoundingClientRect().bottom;
     for(const [panelKey,selector] of [
-      ['positions','.cif-atom-table-wrap'],
-      ['appearance','#cifAtomColorRows'],
+      ['cell','.cif-atom-table-wrap'],
       ['spins','.structure-spin-table-wrap'],
       ['bonds','.structure-style-table-wrap']
     ]){
       const panel=document.querySelector(`#structurePanel [data-structure-config-panel="${panelKey}"]`);
       const table=panel?.querySelector(selector);
       if(!table)continue;
-      const detailed=panelKey==='positions' ? $('cifAtomDetailed') : null;
+      const detailed=panelKey==='cell' ? $('cifAtomDetailed') : null;
       const thermal=detailed?.querySelector('.cif-thermal-table-wrap');
       // When Uij is expanded, both atom tables share the vertical space.
       // Their natural height is used for few rows, and both scroll at the
@@ -236,7 +235,7 @@ function prepareStructureTableHeightSync(){
     for(const el of ['mcifStructurePane','cifGeneratorPanel'].map($).filter(Boolean))observer.observe(el);
     // Content above the tables (output notes, spin controls, Fill helix row)
     // changes the space left for the table without resizing the panels.
-    for(const el of document.querySelectorAll('#generatorNuclearPane > *, #structurePanel [data-structure-config-panel] > :not(.cif-atom-table-wrap):not(#cifAtomColorRows):not(.structure-spin-table-wrap):not(.structure-style-table-wrap)'))observer.observe(el);
+    for(const el of document.querySelectorAll('#generatorNuclearPane > *, #structurePanel [data-structure-config-panel] > :not(.cif-atom-table-wrap):not(.structure-spin-table-wrap):not(.structure-style-table-wrap)'))observer.observe(el);
   }
   requestStructureTableHeightSync();
 }
@@ -249,7 +248,6 @@ function prepareStructureViewerControls(){
   const rangeWrappers=[...document.querySelectorAll(".structure-view-range-axis")];
   const rangeParents=[...new Set(rangeWrappers.map(wrapper=>wrapper.parentElement).filter(Boolean))];
   if(rangeWrappers.length===3 && rangeParents.length===1) rangeParents[0].classList.add("structure-view-range-grid");
-  hideLegacyStructureColumnHeaders("cifAtomColorRows",["show","atom","marker","color"]);
   hideLegacyStructureColumnHeaders("cifBondRows",["atom1","atom2","range","width","color"]);
   for(const button of document.querySelectorAll("[data-structure-config-tab]")){
     const active=button.dataset.structureConfigTab===cifState.structureConfigActiveTab;
@@ -289,8 +287,9 @@ function prepareStructureViewerControls(){
       const n=Number(propagationSelect.value);
       cifState.structureMomentPropagationIndex=Number.isInteger(n)&&n>0?n:0;
       fn.activateImportedMagneticEditing();
-      if(cifState.structureSpinEditingMode==='individual'){
+      if(fn.spinModeIsManual()){
         for(const [key,value] of fn.currentMomentSettings())cifState.structureMomentSettings.set(key,value);
+        fn.dropDerivedIndividualSpins();
         $('cifMagMomentRows')?.replaceChildren();
         fn.updateMagneticMomentRows(fn.currentStructureForViewer()?.structure||null);
       }
@@ -324,6 +323,7 @@ function prepareStructureViewerControls(){
       editingSelect.addEventListener('change',()=>{
         for(const [key,value] of fn.currentMomentSettings())cifState.structureMomentSettings.set(key,value);
         cifState.structureSpinEditingMode=editingSelect.value==='individual'?'individual':'sites';
+        if(cifState.structureSpinEditingMode==='individual') fn.dropDerivedIndividualSpins();
         $('cifMagMomentRows')?.replaceChildren();
         fn.updateMagneticMomentRows(fn.currentStructureForViewer()?.structure||null);
         fn.saveStructureViewerState();fn.renderCifStructureIfVisible();
@@ -461,6 +461,9 @@ function syncIncommensurateControls(){
   // preference is kept and shown again for the other types).
   if(direction){ direction.disabled=icm; direction.value=icm?"cartesian":cifState.structureMomentDirectionMode; direction.title=icm?"Incommensurate: M1 and M2 are components along a, b and c (μB).":""; }
   const fill=$("cifMomentIcmFillRow"); if(fill) fill.hidden=!icm;
+  // Magnetic space group (above the table): for a commensurate structure.
+  const groupRow=$("cifMagneticGroupRow");
+  if(groupRow){ const editable=fn.magneticGroupEditable(); if(groupRow.dataset.editable!==String(editable)){ groupRow.dataset.editable=String(editable); fn.updateImportedUnitCellPanels?.(); } }
   // Types offered: every type (an mCIF also "mCIF"). For an mCIF, a type of
   // the other kind than the file (Collinear, Helical, Sinusoidal for an
   // incommensurate mCIF; Incommensurate for a commensurate one) uses its

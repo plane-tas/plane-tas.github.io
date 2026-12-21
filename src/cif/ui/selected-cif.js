@@ -66,15 +66,30 @@ function updateCifUI(){
 }
 
 // A file with several structures (a multi-phase refinement: the sample and,
-// e.g., its Al can): the one used is chosen under the file name of the
-// CIF/mCIF Generator and of Neutron Attenuation. The line keeps its place
-// when the file has one structure (empty, no box).
+// e.g., its Al can): the one used is chosen in the CIF/mCIF Generator (the
+// file name becomes a list "file : data_name") and under the file name of
+// Neutron Attenuation (a line kept from the start, empty with one structure).
 function selectedCifSource(){ return cifState.selectedCifSource||null; }
 function updateStructureChoice(){
   const src=getSelectedCifStructure() ? selectedCifSource() : null;
   const names=src?.names||[];
   const multi=names.length>1;
-  for(const id of ["cifGeneratorFileNote","absorptionCifNote"]){
+  // CIF/mCIF Generator: Input file.
+  const nameBox=$("cifGeneratorSourceName"), list=$("cifGeneratorStructureSelect");
+  if(nameBox && list){
+    nameBox.hidden=multi; list.hidden=!multi;
+    if(multi){
+      const file=getSelectedCifFileName()||"";
+      const key=`${file}\n${names.join("\n")}`;
+      if(list.dataset.names!==key){
+        list.dataset.names=key;
+        list.replaceChildren(...names.map(n=>new Option(`${file} : data_${n}`,n)));
+      }
+      if(!list.dataset.bound){ list.dataset.bound="1"; list.addEventListener("change",()=>chooseStructure(list.value,"cifGeneratorStructureSelect")); }
+      list.value=src.block;
+    }
+  }
+  for(const id of ["absorptionCifNote"]){
     const note=$(id);
     if(!note) continue;
     note.classList.toggle("warning",multi);
@@ -103,15 +118,12 @@ function updateStructureChoice(){
     }
     select.value=src.block;
   }
-  // A structure that could not be used: said under the line of the tab where
-  // it was chosen (no place is kept: this is rare).
+  // A structure that could not be used: said in the tab where it was chosen
+  // (Neutron Attenuation: under the line; Generator: its message line).
   const failed=multi ? cifState.structureChoiceError : null;
-  for(const id of ["cifGeneratorFileNote","absorptionCifNote"]){
-    const box=$(`${id}Error`);
-    if(!box) continue;
-    const text=failed?.noteId===id ? failed.text : "";
-    box.textContent=text; box.hidden=!text;
-  }
+  const box=$("absorptionCifNoteError");
+  if(box){ const text=failed?.noteId==="absorptionCifNote" ? failed.text : ""; box.textContent=text; box.hidden=!text; }
+  if(failed?.noteId==="cifGeneratorStructureSelect" && !failed.shown){ failed.shown=true; fn.setCifGeneratorMessage?.(failed.text,true); }
 }
 function chooseStructure(block,noteId){
   const src=selectedCifSource();
@@ -176,7 +188,7 @@ function magneticModelHasSpin(model){
   return !!model?.sites?.some(s=>nonzero(s.moment)||nonzero(s.m1)||nonzero(s.m2)||nonzero(s.m0));
 }
 function updateMagneticCellPanel(){
-  const box=$("cifMagneticCellBox"), line=$('cifMagneticCellText'), note=$('cifMagneticCellNotice');
+  const box=$("cifMagneticCellBox"), note=$('cifMagneticCellNotice');
   if(!box) return;
   const selected=getSelectedCifStructure(), text=getSelectedCifText();
   let model=null;
@@ -195,17 +207,69 @@ function updateMagneticCellPanel(){
   else if(alerts.length) noteText='Note: Magnetic modulation/superspace symmetry may be incomplete.';
   if(noteText && alerts.length) noteText+=' '+alerts.join(' ');
   if(note){ note.hidden=!noteText; note.textContent=noteText; }
-  let rep=null;
-  if(spin && !incommensurate){
-    rep=model.source?.startsWith('mCIF') ? fn.magneticCellMultiplicity(selected,text) : (model.parentReplication||model.replication||null);
-    if(!(Array.isArray(rep) && rep.length===3 && rep.every(n=>Number.isInteger(n) && n>=1))) rep=null;
-  }
-  if(line){
-    line.hidden=!rep;
-    line.textContent=!rep?'':rep.every(n=>n===1)?'a × b × c (same as Cell)':
-      rep.map((n,i)=>`${n>1?n:''}${'abc'[i]}`).join(' × ');
-  }
-  box.hidden=!rep && !noteText;
+  // Only the note is shown here (the magnetic cell is drawn in Structure).
+  box.hidden=!noteText;
+  scheduleMagneticGroupText();
+}
+// Magnetic space group (the Structure type of that name, in Spins).
+//   The field above the Spins table, for a commensurate structure (not the
+//   Incommensurate type).  Empty, the mCIF is written in P1 (shown in the
+//   empty field).  "Identify" finds the group of the spins as they are now
+//   and enters its name; nothing is identified on its own.  A name in the
+//   field (entered, chosen from the list, or from Identify) is checked
+//   against the spins a moment after each change (a short message under it;
+//   Generate mCIF says the same) and the mCIF is written with that symmetry.
+//   A loaded commensurate mCIF starts with the name written in it.
+function magneticGroupNameOfFile(text){
+  const m=String(text||'').match(/^\s*_space_group_magn[._]name_BNS\s+(.+?)\s*$/mi);
+  const name=m ? m[1].replace(/^["']|["']$/g,'').trim() : '';
+  return name && name!=='?' && name!=='.' ? name : '';
+}
+let magneticGroupTimer=0, magneticGroupBound=false;
+function fillMagneticGroupList(){
+  const list=$('cifMagneticGroupList');
+  if(!list || list.childElementCount) return;
+  const frag=document.createDocumentFragment();
+  for(const name of fn.magneticGroupCandidates?.()||[]){ const o=document.createElement('option'); o.value=name; frag.appendChild(o); }
+  list.replaceChildren(frag);
+}
+function bindMagneticGroupInput(){
+  const input=$('cifMagneticGroupInput'), button=$('cifMagneticGroupFromSpins');
+  if(!input || magneticGroupBound) return;
+  magneticGroupBound=true;
+  // The list (about 1600 names) is made when the field is first used.
+  input.addEventListener('focus',fillMagneticGroupList);
+  input.addEventListener('input',()=>{ fn.saveStructureViewerState?.(); scheduleMagneticGroupText(); });
+  // A moment edited: the earlier message is stale; check the name again.
+  for(const type of ['input','change']) $('cifMagMomentRows')?.addEventListener(type,()=>{ if(fn.magneticGroupEditable?.()) scheduleMagneticGroupText(); });
+  button?.addEventListener('click',()=>{
+    const error=$('cifMagneticGroupError');
+    const g=fn.magneticSymmetryOfEditor?.();
+    if(!g){ if(error) error.textContent='No commensurate spin structure.'; return; }
+    if(g.zero){ if(error) error.textContent='All moments are zero.'; return; }
+    if(!g.p1 && !g.name){ if(error) error.textContent=`Not named (${g.operations} operations).`; return; }
+    input.value=g.p1 ? 'P1' : g.name;
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+}
+function scheduleMagneticGroupText(){
+  const input=$('cifMagneticGroupInput'), error=$('cifMagneticGroupError'), button=$('cifMagneticGroupFromSpins');
+  if(!input) return;
+  bindMagneticGroupInput();
+  clearTimeout(magneticGroupTimer);
+  // Incommensurate type: superspace group P1, no magnetic space group (the
+  // name entered is kept for the commensurate types).
+  const editable=fn.magneticGroupEditable();
+  input.disabled=!editable; input.placeholder=editable ? 'P1' : '';
+  if(button) button.disabled=!editable;
+  const entered=String(input.value||'').replace(/\s+/g,'');
+  // Nothing to check: P1 describes any structure.
+  if(!editable || !entered || entered==='P1'){ if(error) error.textContent=''; return; }
+  magneticGroupTimer=setTimeout(()=>{
+    const g=fn.magneticSymmetryOfEditor?.();
+    const mismatch=g?.zero ? 'All moments are zero.' : g ? (fn.magneticGroupMismatch?.(g)||'') : '';
+    if(error) error.textContent=mismatch;
+  },400);
 }
 // Kept for the callers on loading / unsetting a file.
 function updateImportedUnitCellPanels(){ updateMagneticCellPanel(); }
@@ -222,6 +286,13 @@ function loadCifText(text,fileName="generated_structure.cif",{persist=true,newFi
   cifState.liveEditorNuclearInvalid=false;
   cifState.selectedCifSource={text:sourceText,names,block:chosen};
   cifState.structureChoiceError=null;
+  // A magnetic space group entered for another file does not carry over; a
+  // commensurate mCIF starts with the name written in it.
+  { const input=$('cifMagneticGroupInput');
+    if(input){
+      if(newFile) input.value='';
+      if(parsed?.magnetic && !parsed.incommensurateSingleQ && !input.value) input.value=magneticGroupNameOfFile(cifText).replace(/\s+/g,'');
+    } }
   const importedQ=fn.propagationVectorsFromMcif(cifText,parsed);
   // A file selected from disk is a new sample: its propagation vectors (an
   // mCIF's) or none (a CIF) replace those entered for the previous one.
@@ -297,7 +368,7 @@ function loadCifText(text,fileName="generated_structure.cif",{persist=true,newFi
   // A selected/generated CIF defines the crystallographic unit cell. Keep the
   // existing U/V orientation indices, but synchronize the six lattice fields.
   const parentEditor=fn.crystallographicStructureFromMcif(parsed,cifText);
-  const sg=fn.findGeneratorSpaceGroup(parentEditor||parsed);
+  const sg=fn.findGeneratorSpaceGroup(parentEditor||fn.editorStructureFromMcif(parsed,cifText));
   if(sg) fn.setSampleSpaceGroup(sg.number,{recalc:false});
   const parentNuclear=parentEditor||fn.parentNuclearStructureFromMcif(parsed,cifText);
   const lattice=parentNuclear?.lattice || parsed?.lattice || {};
@@ -313,7 +384,7 @@ function loadCifText(text,fileName="generated_structure.cif",{persist=true,newFi
   // Only editable generator fields are populated; file inputs are never set
   // programmatically.
   if(cifState.cifSpaceGroups.length){
-    fn.loadParsedCifIntoGenerator(fn.crystallographicStructureFromMcif(parsed,cifText)||parsed,fileName,{message:false});
+    fn.loadParsedCifIntoGenerator(fn.editorStructureFromMcif(parsed,cifText),fileName,{message:false});
     updateImportedUnitCellPanels(parsed,cifText);
   }
   // Loading a file is the one place where both editors acquire common values.
@@ -379,6 +450,7 @@ function clearSelectedCif(){
 // Cell and the propagation vectors stay (they are the Sample's).  The file
 // is unset too, so it is not used in place of the empty editor.
 function clearStructureEditor(){
+  cifState.editorSettingOperations=null;
   if(getSelectedCifStructure()) clearSelectedCif();
   fn.discardStructureEditingSession();
   fn.resetStructureViewerStateToDefaults();

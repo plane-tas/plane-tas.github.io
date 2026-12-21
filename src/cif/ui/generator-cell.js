@@ -63,9 +63,17 @@ function setCifGeneratorMessage(text,isError=false){
 
 cifState.CIF_LATTICE_FIELDS={a:"cifA",b:"cifB",c:"cifC",alpha:"cifAlpha",beta:"cifBeta",gamma:"cifGamma"};
 
+// The table holds one setting of each space group.  A loaded file in another
+// setting of the same group (origin choice 2, another axis choice) brings its
+// own operations: {number, operations}, used for that group until another
+// group is selected, another file is loaded or the editor is cleared.
+cifState.editorSettingOperations=null;
 function selectedCifGeneratorSpaceGroup(){
   const n=Number($("cifSpaceGroup")?.value);
-  return cifState.cifSpaceGroups.find(x=>x.number===n) || null;
+  const sg=cifState.cifSpaceGroups.find(x=>x.number===n) || null;
+  const own=cifState.editorSettingOperations;
+  if(own && sg && own.number!==sg.number) cifState.editorSettingOperations=null;
+  return sg && own && own.number===sg.number ? {...sg,operations:own.operations} : sg;
 }
 
 // The bundled standard-setting data calls #143–167 trigonal.  For the

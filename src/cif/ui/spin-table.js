@@ -14,7 +14,8 @@ export function installSpinTable(ctx){
     mcifCrystalAxisToCartesian, momentKey, resolveIndividualSpin, spinEditingIsIndividual,
     spinTableFilteredSites, updateMagneticMomentRows,
     spinEditingIsIncommensurate, incommensurateSpinCandidates, defaultIncommensurateSetting,
-    spinCandidates, initialSpinSetting, incommensurateSettingForAtom, fillIncommensurateHelix
+    spinCandidates, initialSpinSetting, incommensurateSettingForAtom, fillIncommensurateHelix,
+    spinModeIsManual, magneticGroupEditable, dropDerivedIndividualSpins
   });
 
 function magneticCandidateSites(structure){
@@ -67,7 +68,19 @@ function individualSpinCandidates(structure){
     });
   return out;
 }
-function spinEditingIsIndividual(structure){return cifState.structureSpinEditingMode==='individual' && !!structure && !spinEditingIsIncommensurate(structure);}
+// Magnetic space group (field above the Spins table): for a commensurate
+// commensurate structure (a loaded commensurate mCIF starts with the name in
+// the file); not for the Incommensurate type.
+function magneticGroupEditable(){
+  if(cifState.structureMomentStructureType==='incommensurate') return false;
+  const selected=ctx.deps.getSelectedCifStructure?.();
+  // An incommensurate mCIF: only a single-k one rebuilt with a commensurate
+  // type (from its crystal structure).
+  if(selected?.magnetic && (selected.incommensurateSingleQ || fn.selectedCifIsIncommensurate?.())) return !!selected.incommensurateSingleQ && !!cifState.importedMagneticEditMode;
+  return true;
+}
+function spinModeIsManual(){ return cifState.structureSpinEditingMode==='individual'; }
+function spinEditingIsIndividual(structure){return spinModeIsManual() && !!structure && !spinEditingIsIncommensurate(structure);}
 // Incommensurate structure type (nuclear CIF only): one row per atom of the
 // nuclear cell with M1, M2 (crystal-axis components, mu_B) and a phase (deg),
 // as in Fcal-n: M(r) = M1 cos(2 pi q.r - phi) + M2 sin(2 pi q.r - phi).
@@ -313,9 +326,11 @@ function currentMomentSettings(){
     }
     const thetaInput=row.querySelector('[data-moment-field="theta"]');
     const phiInput=row.querySelector('[data-moment-field="phi"]');
+    let edited=false;
     if(thetaInput || phiInput){
       const magnitudeInput=row.querySelector('[data-moment-field="moment"]');
       const untouched=[thetaInput,phiInput,magnitudeInput].every(input=>input && input.value===input.dataset.displayValue);
+      edited=!untouched;
       if(!untouched){
         const theta=readEditedNumber("theta"), phi=readEditedNumber("phi"), magnitude=readEditedNumber("moment");
         if([theta,phi,magnitude].every(Number.isFinite) && magnitude>=0) [mx,my,mz]=fn.vecScale(fn.directionFromPolar(theta,phi),magnitude);
@@ -323,13 +338,17 @@ function currentMomentSettings(){
     }else{
       // Inputs are components along a, b, c; unchanged rows keep their stored Cartesian vector.
       const inputs=["mx","my","mz"].map(field=>row.querySelector(`[data-moment-field="${field}"]`));
+      edited=inputs.every(Boolean) && !inputs.every(input=>input.value===input.dataset.displayValue);
       if(inputs.every(Boolean) && !inputs.every(input=>input.value===input.dataset.displayValue)){
         const crystal=["mx","my","mz"].map(readEditedNumber);
         if(crystal.every(Number.isFinite)) [mx,my,mz]=cartesianFromCrystal(crystal);
       }
     }
+    const enabledNow=!!row.querySelector('[data-moment-field="enabled"]')?.checked;
     out.set(key,{
-      enabled:!!row.querySelector('[data-moment-field="enabled"]')?.checked,
+      // Still the moment derived from the Propagation vector rows (not edited).
+      ...(fallback.derived && !edited && enabledNow===!!fallback.enabled ? {derived:true} : {}),
+      enabled:enabledNow,
       mx,my,mz,size:cifState.structureMomentGlobalLength,
       width:cifState.structureMomentGlobalWidth,headSize:cifState.structureMomentGlobalHeadSize,
       color:row.querySelector('[data-moment-field="color"]')?.value || row.dataset.momentColor || fn.elementColor(row.dataset.momentElement),
@@ -362,6 +381,12 @@ function spinTableFilteredSites(sites){
 }
 function resolveIndividualSpin(site,structure,live){
   return live.get(site.individualKey)||cifState.structureMomentSettings.get(site.individualKey)||initialIndividualSpin(site,structure);
+}
+// Manual rows not edited follow the Propagation vector rows again (they are
+// derived anew, e.g. after Mode or k changes).
+function dropDerivedIndividualSpins(){
+  for(const [key,value] of [...cifState.structureMomentSettings])
+    if(String(key).startsWith('individual:') && value?.derived) cifState.structureMomentSettings.delete(key);
 }
 function updateMagneticMomentRows(structure){
   const host=$("cifMagMomentRows");
@@ -408,6 +433,11 @@ function updateMagneticMomentRows(structure){
     cifState.visibleSpinSelectionSites.set(key,site);
     const saved=cifState.structureMomentSettings.get(key)||{};
     const setting={...initialSpinSetting(site,structure),...saved};
+    // A Manual row shows moments derived from the Propagation vector rows:
+    // keep them, so that the row is read back (Generate, Identify)
+    // as it is shown.
+    if(site.individualKey && String(key).startsWith('individual:') && !cifState.structureMomentSettings.has(key))
+      cifState.structureMomentSettings.set(key,{...setting,derived:true});
     // mCIF XYZ values are physical Cartesian moments, not fractional positions.
     if(!setting.colorCustomized && !saved.colorCustomized) setting.color=fn.elementColor(site.element);
     const row=document.createElement("div");

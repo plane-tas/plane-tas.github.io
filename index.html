@@ -868,15 +868,16 @@
 
 </section>
 </div>
-<div aria-labelledby="tabCifGenerator" class="tab-panel hidden" id="structurePanel" role="tabpanel"><section class="calc-card generator-unified-card"><div class="generator-unified-grid" id="cifGeneratorPanel"><div class="generator-unified-left"><div class="generator-mode-pane generator-unified-editor" id="generatorNuclearPane"><section class="generator-shared-file"><div class="cif-pane-heading">
-<h3>Input file</h3>
-<div class="cif-heading-actions"><button id="cifReloadCurrent" type="button" disabled title="Discard current Structure editor changes and restore the original loaded CIF/mCIF">Reload current file</button><button id="cifShowCurrent" type="button" disabled title="Show the loaded CIF/mCIF in CIF/mCIF Preview">Show loaded file</button></div>
-</div><div class="cif-generator-source-row">
+<div aria-labelledby="tabCifGenerator" class="tab-panel hidden" id="structurePanel" role="tabpanel"><section class="calc-card generator-unified-card"><div class="generator-unified-grid" id="cifGeneratorPanel"><div class="generator-unified-left"><div class="generator-mode-pane generator-unified-editor" id="generatorNuclearPane"><section class="generator-shared-file">
+<div class="generator-files">
+<span class="generator-files-label">Input file</span>
+<div class="cif-generator-source-row">
 <button id="cifLoadExisting" type="button">Select CIF/mCIF</button>
 <input aria-label="Selected CIF or mCIF for CIF Generator" class="cif-file-name" id="cifGeneratorSourceName" readonly="" type="text" value="No file selected"/>
+<select aria-label="Structure of the file used" class="cif-file-name cif-structure-choice" hidden="" id="cifGeneratorStructureSelect"></select>
 <input accept=".cif,.mcif" class="hidden" id="cifLoadFile" type="file"/>
-</div><p class="cif-file-note" id="cifGeneratorFileNote" role="status"><select aria-hidden="true" class="cif-structure-choice is-placeholder" disabled="" tabindex="-1"><option value="">data_</option></select></p><p class="error cif-structure-error" hidden="" id="cifGeneratorFileNoteError" role="alert"></p></section><div class="cif-generator-input-pane">
-<section class="cif-generator-section cif-generator-source-section"><div class="cif-pane-heading"><h3 class="generator-output-heading">Output file</h3><div class="cif-heading-actions"><button type="button" id="cifShowGenerated" disabled title="Show the CIF/mCIF made with Generate in CIF/mCIF Preview">Show generated file</button></div></div>
+</div>
+<span class="generator-files-label">Output file</span>
 <div class="cif-unified-output-line">
 <label class="cif-output-format-label">
 <select id="cifOutputFormat" aria-label="Output file format"><option value="cif">CIF</option><option value="mcif">mCIF</option></select>
@@ -884,28 +885,23 @@
 <label class="cif-generator-file-name">
 <span class="cif-filename-entry"><input id="cifGeneratedName" type="text" value="generated_structure" aria-label="Output file name" title="Output file name"/><span class="cif-filename-suffix" id="cifUnifiedFileSuffix">.cif</span></span>
 </label></div>
-<p class="cif-release-note" id="cifMcifBnsNotice" role="note">mCIF: single k only, no symmetry (P1, or P1.1'(abg)0s / P1(abg)0).</p>
-<div class="cif-source-button-row cif-unified-output-buttons">
+</div>
+<div class="generator-files-buttons">
+<button id="cifReloadCurrent" type="button" disabled title="Discard current Structure editor changes and restore the original loaded CIF/mCIF">Reload</button>
 <button class="primary-action" id="cifOutputGenerate" type="button">Generate CIF</button>
 <button disabled id="cifOutputDownload" type="button">Save CIF</button>
 <button disabled id="cifOutputSet" type="button">Set CIF</button>
 </div>
 <div aria-live="polite" class="cif-generator-message" id="cifGeneratorMessage"></div>
-</section>
+</section><div class="cif-generator-input-pane">
 
 </div><div class="structure-control-section structure-config-section">
-<div class="structure-section-heading"><h3 class="structure-section-title">Structure editor</h3><button id="cifStructureClearAll" type="button" title="Empty Positions, Atoms, Spins and Bonds (the Cell and the propagation vectors stay; a loaded file is unset)">Clear all</button></div>
-<div aria-label="Structure display controls" class="structure-config-tabs" role="tablist"><button aria-selected="true" class="active" data-structure-config-tab="cell" role="tab" type="button">Cell</button><button aria-selected="false" data-structure-config-tab="positions" role="tab" type="button">Positions</button>
-<button aria-selected="false" class="" data-structure-config-tab="appearance" role="tab" type="button">Atoms</button>
+<div class="structure-section-heading"><h3 class="structure-section-title">Structure editor</h3><button id="cifStructureClearAll" type="button" title="Empty the atoms, Spins and Bonds (the cell and the propagation vectors stay; a loaded file is unset)">Clear all</button></div>
+<div aria-label="Structure display controls" class="structure-config-tabs" role="tablist"><button aria-selected="true" class="active" data-structure-config-tab="cell" role="tab" type="button">Cell &amp; atoms</button>
 <button aria-selected="false" data-structure-config-tab="spins" role="tab" type="button">Spins</button>
 <button aria-selected="false" data-structure-config-tab="bonds" role="tab" type="button">Bonds</button>
-</div><div class="structure-config-panel active" data-structure-config-panel="cell"><section class="cif-generator-section cif-lattice-information-section">
-<div class="cif-pane-heading cif-lattice-information-heading">
-<h3 class="cif-section-title">Unit cell &amp; symmetry</h3>
-
-</div>
-<fieldset class="cif-cell-box cif-parent-cell-box"><legend>Crystallographic unit cell</legend>
-<div class="cif-generator-setup">
+</div><div class="structure-config-panel active" data-structure-config-panel="cell">
+<div class="cif-cell-lines">
 <div class="cif-space-group-picker">
 <label class="cif-space-group-system-label">System
                   <select id="cifCrystalSystem" aria-label="Crystal system">
@@ -926,8 +922,6 @@
                   <select id="cifSpaceGroup"><option value="">Loading space groups...</option></select>
 </label>
 </div>
-
-</div>
 <div class="cif-lattice-grid">
 <label>a (Å)<input id="cifA" min="0" step="0.001" type="number" value="5"/></label>
 <label>b (Å)<input id="cifB" min="0" step="0.001" type="number" value="5"/></label>
@@ -936,20 +930,16 @@
 <label>β (deg)<input id="cifBeta" step="0.01" type="number" value="90"/></label>
 <label>γ (deg)<input id="cifGamma" step="0.01" type="number" value="90"/></label>
 </div>
-</fieldset>
-<fieldset class="cif-cell-box cif-magnetic-cell-box" id="cifMagneticCellBox" hidden>
-<legend>Magnetic unit cell</legend>
+<div class="cif-magnetic-cell-box" id="cifMagneticCellBox" hidden>
 <p id="cifMagneticCellNotice" class="cif-release-note" role="status" hidden></p>
-<p id="cifMagneticCellText" class="cif-magnetic-cell-text" hidden></p>
-</fieldset>
-</section></div><div class="structure-config-panel" data-structure-config-panel="positions" hidden=""><div class="cif-atom-heading">
-<div><h3>Atomic positions</h3></div>
-</div><div class="structure-position-editor-toolbar">
+</div>
+</div>
+<div class="structure-position-editor-toolbar">
 <label class="structure-entry-field"><span class="structure-entry-label">Mode</span><select id="cifPositionEditingMode"><option value="sites">Symmetry operations</option><option value="individual">Manual</option></select></label>
-<label class="structure-entry-field"><span class="structure-entry-label">Display</span><select id="cifPositionTableElement" title="Filter Atomic positions by chemical element"><option value="*">All elements</option></select></label>
+<label class="structure-entry-field"><span class="structure-entry-label">Display</span><select id="cifPositionTableElement" title="Filter the atom rows by chemical element"><option value="*">All elements</option></select></label>
 </div><div class="cif-atom-table-wrap">
 <div class="cif-atom-table" id="cifAtomTable">
-<div class="cif-atom-header">No</div><div class="cif-atom-header">Atom</div><div class="cif-atom-header">x</div><div class="cif-atom-header">y</div><div class="cif-atom-header">z</div><div class="cif-atom-header">Occupancy</div><div class="cif-atom-header">Biso (Å²)</div>
+<div class="cif-atom-header">No</div><div class="cif-atom-header cif-atom-bulk-header"><label title="Show or hide the atoms shown in Display"><input type="checkbox" id="cifAtomBulkVisible" aria-label="Show the displayed atoms"/><span id="cifAtomBulkElement">All</span></label></div><div class="cif-atom-header">Atom</div><div class="cif-atom-header">x</div><div class="cif-atom-header">y</div><div class="cif-atom-header">z</div><div class="cif-atom-header">Occ</div><div class="cif-atom-header">Biso (Å²)</div><div class="cif-atom-header">Size</div><div class="cif-atom-header cif-atom-color-header"><input type="color" id="cifAtomBulkColor" aria-label="Color of the displayed atoms" title="Color of the atoms shown in Display"/></div>
 <div class="cif-atom-rows" id="cifAtomRows"></div>
 </div>
 </div><div class="cif-atom-actions">
@@ -965,9 +955,6 @@
 </div>
 </div>
 </details></div>
-<div class="structure-config-panel" data-structure-config-panel="appearance" hidden="">
-<div class="structure-rows-list" id="cifAtomColorRows"></div>
-</div>
 <div class="structure-config-panel" data-structure-config-panel="spins" hidden="">
 <div class="structure-moment-axis-row structure-spin-mode-row">
 <div class="structure-entry-field structure-k1-field"><span class="structure-entry-label">Propagation vector</span><div class="structure-k1-fields">
@@ -987,7 +974,7 @@
 <div class="structure-icm-fill-row" hidden id="cifMomentIcmFillRow"><button class="structure-icm-fill" id="cifMomentIcmFill" type="button" title="Incommensurate: fill M1 and M2 with a helix about the Rotation axis with the selected Chirality. The selected row (else the row edited last) is the reference: its M1 and size are copied to the enabled rows (all displayed rows when none is enabled). Without a reference each row keeps its own M1. The phases are not changed.">Fill helix</button><span class="structure-icm-fill-note">Click a row to use it as the reference (otherwise the row edited last).</span></div>
 </div>
 <div class="structure-spin-controls-row">
-<label class="structure-entry-field structure-individual-selector"><span class="structure-entry-label">Mode</span><select id="cifSpinEditingMode"><option value="sites">Symmetry operations</option><option value="individual">Manual</option></select></label>
+<label class="structure-entry-field structure-individual-selector"><span class="structure-entry-label">Mode</span><select id="cifSpinEditingMode"><option value="sites">Propagation vector</option><option value="individual">Manual</option></select></label>
 <label class="structure-entry-field structure-spin-table-element-field"><span class="structure-entry-label">Display</span><select id="cifSpinTableElement" title="Filter spin rows by chemical element"></select></label>
 <label class="structure-entry-field"><span class="structure-entry-label">Direction</span><select id="cifMomentDirectionMode"><option selected="" value="polar">Polar</option><option value="cartesian">a, b, c</option></select></label>
 <label class="structure-entry-field" title="Arrow length (Å per μB)"><span class="structure-entry-label">Arrow length</span><input id="cifMomentGlobalLength" min="0" placeholder="1" step="0.05" type="number" value="1"/></label>
@@ -996,6 +983,12 @@
 </div>
 <p class="structure-direction-note" id="cifSpinDirectionNote"></p>
 <div class="structure-help-text" hidden="" id="cifSpinIndividualInfo"></div>
+<div class="structure-magnetic-group-row" id="cifMagneticGroupRow">
+<label class="cif-magnetic-group-field"><span>Magnetic space group</span><input aria-describedby="cifMagneticGroupError" autocomplete="off" data-no-persist="" id="cifMagneticGroupInput" list="cifMagneticGroupList" placeholder="P1" spellcheck="false" type="text"/></label>
+<button id="cifMagneticGroupFromSpins" type="button" disabled title="Identify the magnetic space group of the spins as they are now (the symmetry operations that keep every atom and moment) and enter its name">Identify</button>
+<datalist id="cifMagneticGroupList"></datalist>
+</div>
+<p class="cif-magnetic-group-error" id="cifMagneticGroupError" role="alert"></p>
 <div class="structure-spin-table-wrap" aria-label="Magnetic spin moment editor">
   <div class="structure-spin-table" id="cifSpinTable" role="table" aria-label="Magnetic moments">
     <div class="structure-spin-table-header" role="columnheader" aria-label="No"></div>
@@ -1027,7 +1020,7 @@
     <div class="structure-style-header" role="columnheader">Atom 1</div>
     <div class="structure-style-header" role="columnheader">Atom 2</div>
     <div class="structure-style-header structure-style-mode-header" role="columnheader">Bonds</div>
-    <div class="structure-style-header structure-style-mode-header" role="columnheader">Polyhedral</div>
+    <div class="structure-style-header structure-style-mode-header" role="columnheader" title="Polyhedral">Poly</div>
     <div class="structure-style-header" role="columnheader">Min (Å)</div>
     <div class="structure-style-header" role="columnheader">Max (Å)</div>
     <div class="structure-style-header" role="columnheader">Width</div>
@@ -1115,7 +1108,7 @@
 <tbody id="cifReflectionRows"><tr><td class="cif-reflection-empty" colspan="9">No generated reflections yet.</td></tr></tbody>
 </table>
 </div>
-</div></div></div><div aria-labelledby="cifOutputTabPreview" class="cif-output-panel generator-output-pane hidden" id="cifPreviewPanel" role="tabpanel"><div class="cif-preview-head"><div class="cif-unified-preview-label" id="cifPreviewContext">No file selected</div></div>
+</div></div></div><div aria-labelledby="cifOutputTabPreview" class="cif-output-panel generator-output-pane hidden" id="cifPreviewPanel" role="tabpanel"><div class="cif-preview-head"><div class="cif-unified-preview-label" id="cifPreviewContext">No file selected</div><div class="cif-preview-actions"><button id="cifShowCurrent" type="button" disabled title="Show the loaded CIF/mCIF in CIF/mCIF Preview">Show loaded file</button><button type="button" id="cifShowGenerated" disabled title="Show the CIF/mCIF made with Generate in CIF/mCIF Preview">Show generated file</button></div></div>
 <pre class="cif-preview-note" id="cifPreview" tabindex="0">Press Generate to preview the CIF.</pre>
 </div></div></div></section></div>
 <div aria-labelledby="tabScript" class="tab-panel hidden" id="scriptPanel" role="tabpanel">

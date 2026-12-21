@@ -1,8 +1,9 @@
-// mCIF generation: P1 single-k export and modified imported mCIF.
+// mCIF generation: single-k export (symmetry from the spins, or P1) and modified imported mCIF.
 // Part of the CIF/Structure UI (see ../cif-ui.js for how the parts are wired).
 import {CIF_OUTPUT_FORMAT_STORAGE_KEY} from './constants.js';
-import {atomSiteKey, exportCommensurateMcif, rationalApprox} from '../mcif-export.js';
+import {atomSiteKey, exportCommensurateMcif, exportMagneticCellMcif, rationalApprox} from '../mcif-export.js';
 import {exportIncommensurateP1Mcif} from '../mcif-incommensurate-export.js';
+import {createMagneticGroupNamer} from '../magnetic-group-name.js';
 
 export function installMcifGenerator(ctx){
   const {deps:{
@@ -10,7 +11,8 @@ export function installMcifGenerator(ctx){
   }, state:cifState, fn}=ctx;
   Object.assign(fn,{
     generateP1McifForReview, initMcifGeneratorActions, initializeUnifiedOutputActions, setOutputFormat,
-    invalidateGeneratedMcif, replaceMcifMoments, cartesianToMcifCrystalAxis:crystalComponents
+    invalidateGeneratedMcif, replaceMcifMoments, cartesianToMcifCrystalAxis:crystalComponents,
+    magneticSymmetryOfEditor, magneticGroupCandidates, magneticGroupMismatch
   });
 
 cifState.lastGeneratedMcifText=""; cifState.lastGeneratedMcifName="";
@@ -141,19 +143,36 @@ function individualSettingsFromMagneticModel(structure,model){
   return out;
 }
 
-// The public CIF/mCIF Generator exports all decorated atoms in magnetic P1.
-// BNS group classification is NOT inferred; the existing notice stays visible.
-function generateP1McifForReview(){
-  if(fn.spinEditingIsIncommensurate(fn.currentStructureForViewer()?.structure||null)){
-    const result=incommensurateMcif();
-    if($("cifPreview")) $("cifPreview").textContent=result.text;
-    if($("cifPreviewContext")) $("cifPreviewContext").textContent=`Generated file: ${cifState.lastGeneratedMcifName} (incommensurate, ${result.superspaceGroup})`;
-    fn.syncPreviewWithLoadedFile?.();
-    fn.setCifGeneratedReady(true);
-    fn.setCifGeneratorMessage(`Generated ${cifState.lastGeneratedMcifName}: incommensurate superspace group ${result.superspaceGroup}, ${result.atomCount} atoms, ${result.magneticCount} magnetic. Review before Save or Set.`);
-    return result;
-  }
+// BNS names from the operations (magnetic-group-name.js), with the table of
+// the 230 space groups of the Generator.
+let groupNamer=null, groupNamerSource=null;
+function magneticGroupNamer(){
+  const groups=cifState.cifSpaceGroups;
+  if(!groups?.length) return null;
+  if(groupNamerSource!==groups){ groupNamer=createMagneticGroupNamer(groups); groupNamerSource=groups; }
+  return groupNamer.name;
+}
+// The commensurate magnetic structure of the editor as an mCIF: the
+// operations that keep the atoms and moments (or P1), with the BNS name.
+function commensurateMcifOutput({p1Only=false}={}){
   if(fn.selectedCifIsIncommensurate() && !fn.currentStructureForViewer()?.structure?.fromMcifParent) throw new Error("Incommensurate mCIF: choose the type Incommensurate.");
+  // A loaded commensurate mCIF shown as it is (type mCIF): written from its
+  // own magnetic cell and operations, with the moments as edited.
+  const fileModel=importedMagneticModel();
+  if(fileModel){
+    const shown=fn.currentStructureForViewer()?.structure;
+    // Elements changed in Cell & atoms follow the displayed structure.
+    const same=(a,b)=>!!b && ["x","y","z"].every(k=>Math.abs(((Number(a[k])-Number(b[k])+0.5)%1+1)%1-0.5)<1e-5);
+    const atoms=fileModel.atoms.map(({atom,setting},i)=>{
+      const cart=setting?.enabled ? [setting.mx,setting.my,setting.mz].map(v=>Number(v)||0) : [0,0,0];
+      const other=shown?.atoms?.[i];
+      return {x:atom.x,y:atom.y,z:atom.z,element:same(atom,other) ? other.element : atom.element,occupancy:atom.occupancy,
+        Biso:atom.Biso,Uaniso:atom.Uaniso,sourceLabel:atom.sourceLabel,moment:crystalComponents(fileModel.lattice,cart)};
+    });
+    if(!fileModel.atoms.some(({setting})=>setting?.enabled)) throw new Error("Enable a spin (Structure editor → Spins) to generate an mCIF.");
+    return {...exportMagneticCellMcif({source:ctx.deps.getSelectedCifText?.()||'',lattice:fileModel.lattice,atoms,
+      p1Only,nameGroup:p1Only ? null : magneticGroupNamer()}),fromFile:true};
+  }
   const generated=fn.buildGeneratedCif();
   const structure=generated.parsed;
   const displayed=fn.currentStructureForViewer()?.structure;
@@ -187,16 +206,84 @@ function generateP1McifForReview(){
     source:generated.text,structure,settings,individualSettings,
     q:[q.h,q.k,q.l],mode:cifState.structureMomentStructureType,
     axis:fn.structureMomentRotationAxisVector(basis),chirality:cifState.structureMomentChirality,
-    p1Only:true
+    p1Only,nameGroup:p1Only ? null : magneticGroupNamer()
   });
+  return output;
+}
+// Magnetic symmetry of the structure being edited:
+// {p1, name, number, operations}, or null (no spin, incommensurate, a
+// structure that cannot be written).  Large magnetic cells are left to
+// Generate (null with tooLarge).
+function magneticSymmetryOfEditor(){
+  try{
+    const structure=fn.currentStructureForViewer()?.structure||null;
+    if(!structure || fn.spinEditingIsIncommensurate(structure)) return null;
+    const output=commensurateMcifOutput();
+    // Spins enabled but no moment: every operation keeps them (no group).
+    if(!output.momentCount) return {zero:true,p1:false,name:null,names:[],operations:output.operationCount};
+    return {p1:output.operationCount===1,name:output.groupName,names:output.groupNames,operations:output.operationCount};
+  }catch(_e){ return null; }
+}
+// Names for the entry list of Magnetic space group.
+function magneticGroupCandidates(){
+  magneticGroupNamer();
+  return groupNamer ? ['P1',...groupNamer.candidates().filter(n=>n!=='P1')] : [];
+}
+// The magnetic space group entered or chosen (Spins) against
+// that of the spins: a short message when they differ, else ''.  Spaces are
+// ignored; any equivalent spelling of the group of the spins agrees.
+function magneticGroupMismatch(symmetry){
+  const entered=String($("cifMagneticGroupInput")?.value||'').replace(/\s+/g,'');
+  // P1 (no symmetry) describes any structure.
+  if(!entered || entered==='P1' || !symmetry) return '';
+  const names=symmetry.names||symmetry.groupNames||[];
+  if(names.includes(entered)) return '';
+  const found=symmetry.name||symmetry.groupName;
+  return found ? `Spins give ${found}, not ${entered}.` : `Spins give an unnamed group, not ${entered}.`;
+}
+// Short description of the magnetic symmetry of an output.
+function magneticSymmetryText(output){
+  if(output.operationCount===1) return 'magnetic P1';
+  return output.groupName ? `${output.groupName}, ${output.operationCount} operations` : `${output.operationCount} operations, group not named`;
+}
+function generateP1McifForReview(){
+  if(fn.spinEditingIsIncommensurate(fn.currentStructureForViewer()?.structure||null)){
+    const result=incommensurateMcif();
+    if($("cifPreview")) $("cifPreview").textContent=result.text;
+    if($("cifPreviewContext")) $("cifPreviewContext").textContent=`Generated file: ${cifState.lastGeneratedMcifName} (incommensurate, ${result.superspaceGroup})`;
+    fn.syncPreviewWithLoadedFile?.();
+    fn.setCifGeneratedReady(true);
+    fn.setCifGeneratorMessage(`Generated ${cifState.lastGeneratedMcifName}: incommensurate superspace group ${result.superspaceGroup}, ${result.atomCount} atoms, ${result.magneticCount} magnetic. Review before Save or Set.`);
+    return result;
+  }
+  // Types other than Magnetic space group, or none entered: P1, every atom
+  // and moment.  One entered: it must be that of the spins, and the file is
+  // written with its operations.
+  const group=fn.magneticGroupEditable();
+  const entered=group ? String($("cifMagneticGroupInput")?.value||'').replace(/\s+/g,'') : '';
+  let output;
+  if(!entered || entered==='P1'){
+    output=commensurateMcifOutput({p1Only:true});
+  }else{
+    output=commensurateMcifOutput();
+    if(!output.momentCount) throw new Error('All moments are zero.');
+    const mismatch=magneticGroupMismatch(output); if(mismatch) throw new Error(mismatch);
+  }
   cifState.lastGeneratedMcifText=output.text;
   cifState.lastGeneratedMcifName=`${fn.cleanCifBaseName($("cifGeneratedName")?.value)}.mcif`;
   if($("cifPreview")) $("cifPreview").textContent=output.text;
-  if($("cifPreviewContext")) $("cifPreviewContext").textContent=`Generated file: ${cifState.lastGeneratedMcifName} (magnetic P1)`;
+  const symmetry=magneticSymmetryText(output);
+  if($("cifPreviewContext")) $("cifPreviewContext").textContent=`Generated file: ${cifState.lastGeneratedMcifName} (${symmetry})`;
   fn.syncPreviewWithLoadedFile?.();
   fn.setCifGeneratedReady(true);
-  if(output.ambiguousSites) fn.setCifGeneratorMessage(`Warning: ${output.ambiguousSites} atom(s) at k·r ≈ 1/4, 3/4: collinear sign arbitrary.`,true);
-  else fn.setCifGeneratorMessage(`Generated ${cifState.lastGeneratedMcifName}: magnetic P1, ${output.atomCount} atoms. Review before Save or Set.`);
+  // Warnings (one line): the k used when several are enabled (an mCIF holds
+  // one k), and collinear signs that are arbitrary.
+  const warnings=[];
+  // (A loaded mCIF written from its own cell keeps its structure whole.)
+  try{ const q=fn.effectivePropagationVectorForStructure(); if(q?.count>1 && !output.fromFile) warnings.push(`single k only: k${q.index} used.`); }catch(_e){}
+  if(output.ambiguousSites) warnings.push(`${output.ambiguousSites} atom(s) at k·r ≈ 1/4, 3/4: collinear sign arbitrary.`);
+  if(warnings.length) fn.setCifGeneratorMessage(`Warning: ${warnings.join(' ')}`,true);
+  else fn.setCifGeneratorMessage(`Generated ${cifState.lastGeneratedMcifName}: ${symmetry}, ${output.representatives} of ${output.atomCount} atoms listed. Review before Save or Set.`);
   return output;
 }
 
@@ -253,5 +340,6 @@ function initMcifGeneratorActions(){
   document.querySelector('.structure-control-section')?.addEventListener('change',magneticSourceChanged);
   $('propagationVectors')?.addEventListener('input',invalidateGeneratedMcif);
   $('propagationVectors')?.addEventListener('change',invalidateGeneratedMcif);
+  $('cifMagneticGroupInput')?.addEventListener('input',invalidateGeneratedMcif);
 }
 }

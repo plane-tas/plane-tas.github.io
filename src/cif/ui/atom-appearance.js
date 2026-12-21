@@ -218,7 +218,13 @@ function withEditorElements(structure){
   const wrap=v=>v-Math.floor(v), dist=(a,b)=>Math.abs(wrap(a-b+0.5)-0.5);
   // Element of the Generator atom at a position of the parent cell.
   const editorElementAt=p=>draft.atoms.find(d=>[d.x,d.y,d.z].every((v,i)=>dist(Number(v),wrap(Number(p[i])))<1e-3))?.element||null;
-  const elementAt=atom=>editorElementAt([atom.x,atom.y,atom.z].map((v,i)=>Number(v)*R[i]));
+  // A site shared by several elements (mixed occupancy) keeps each of them:
+  // an atom is renamed only when no Generator atom there has its element.
+  const elementAt=atom=>{
+    const p=[atom.x,atom.y,atom.z].map((v,i)=>wrap(Number(v)*R[i]));
+    const here=draft.atoms.filter(d=>[d.x,d.y,d.z].every((v,i)=>dist(Number(v),p[i])<1e-3));
+    return here.some(d=>d.element===atom.element) ? atom.element : (here[0]?.element||null);
+  };
   const renamed=new Map();   // source site index → new element
   const atoms=structure.atoms.map(atom=>{
     const el=elementAt(atom);

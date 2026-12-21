@@ -29,7 +29,7 @@ async function initializeCifGenerator(){
     if(!(Number($("cifReflectionEnergy")?.value)>0)) fn.syncCifReflectionBeamFromInstrument();
     if(getSelectedCifStructure()){
       const loaded=getSelectedCifStructure(),source=getSelectedCifText();
-      fn.loadParsedCifIntoGenerator(fn.crystallographicStructureFromMcif(loaded,source)||loaded,
+      fn.loadParsedCifIntoGenerator(fn.editorStructureFromMcif(loaded,source),
         getSelectedCifFileName()||"selected_structure.cif",{message:false});
       fn.updateImportedUnitCellPanels(loaded,source);
     }
@@ -60,7 +60,7 @@ async function initializeCifGenerator(){
     // The saved sidebar settings may predate the file import, and the editor
     // may initially start in Custom. Align both SG controls to the file.
     const restoredFileGroup=getSelectedCifStructure() &&
-      fn.findGeneratorSpaceGroup(fn.crystallographicStructureFromMcif(getSelectedCifStructure(),getSelectedCifText())||getSelectedCifStructure());
+      fn.findGeneratorSpaceGroup(fn.editorStructureFromMcif(getSelectedCifStructure(),getSelectedCifText()));
     if(restoredFileGroup){
       fn.setSampleSpaceGroup(restoredFileGroup.number,{recalc:false});
       // Leave the restored editor draft authoritative; only synchronize Sample.
@@ -146,6 +146,10 @@ async function initializeCifGenerator(){
     for(const id of ["cifSpaceGroup","cifSpaceGroupNumber"]){
       $(id)?.addEventListener("change",onEditorCellInput);
     }
+    // The output file name is outside the Structure editor: a new name only
+    // makes the generated file stale.
+    $("cifGeneratedName")?.addEventListener("input",()=>fn.invalidateGeneratedCif());
+    $("cifGeneratedName")?.addEventListener("change",()=>fn.invalidateGeneratedCif());
     inputPane?.addEventListener("input",ev=>{
       // Display filters and output settings (format, file name) are not
       // edits of the structure: the Structure source stays as it is.
@@ -381,8 +385,9 @@ async function initializeCifGenerator(){
     const propagationStructureRefresh=()=>{ fn.refreshMomentPropagationVectorSelect(); fn.saveStructureViewerState(); fn.renderCifStructureIfVisible(); };
     $("propagationVectors")?.addEventListener("input",propagationStructureRefresh);
     $("propagationVectors")?.addEventListener("change",()=>{
-      if(cifState.structureSpinEditingMode==='individual'){
+      if(fn.spinModeIsManual()){
         for(const [key,value] of fn.currentMomentSettings())cifState.structureMomentSettings.set(key,value);
+        fn.dropDerivedIndividualSpins();
         $('cifMagMomentRows')?.replaceChildren();
         fn.updateMagneticMomentRows(fn.currentStructureForViewer()?.structure||null);
       }

@@ -1,4 +1,4 @@
-// Atoms tab: element legend, palettes and the atom appearance table.
+// Element legend, spin colour defaults and the atom display (Cell & atoms rows).
 // Part of the CIF/Structure UI (see ../cif-ui.js for how the parts are wired).
 export function installAtomTable(ctx){
   const {deps:{
@@ -8,6 +8,7 @@ export function installAtomTable(ctx){
     clearAppearanceRowSelection, makeMomentColorPicker, naturalStructureLabelCompare,
     selectedAppearanceContainsAtom, setSpinEnabledForDisplayed, structureElements,
     structureSiteDisplayLabels, syncSpinTableBulkCheckbox, updateStructureAtomColorRows,
+    syncAtomAppearanceCells, bindAtomAppearanceCells, scheduleAtomAppearanceSync,
     updateStructureAtomLegend
   });
 function updateStructureAtomLegend(elements){
@@ -149,128 +150,164 @@ function selectAppearanceRow(key,row,event={}){
     item.classList.toggle('atoms-row-selected',cifState.selectedAppearanceRowKeys.has(item.dataset.selectionKey)));
   fn.renderCifStructureIfVisible();
 }
+// The atom rows of Cell & atoms also hold the display of each atom
+// (visible, size, colour). The settings stay keyed by the site of the
+// Structure ('site:i' for Symmetry operations, 'manual-site:i' for Manual),
+// so a row is matched to its site by element and position.
+let appearanceContext={elements:[],structure:null};
 function updateStructureAtomColorRows(elements,structure=null){
-  const host=$("cifAtomColorRows");
-  if(!host) return;
-  host.replaceChildren();
+  appearanceContext={elements:[...(elements||[])],structure};
+  syncAtomAppearanceCells();
+}
+let appearanceSyncFrame=0;
+function scheduleAtomAppearanceSync(){
+  if(appearanceSyncFrame) return;
+  appearanceSyncFrame=requestAnimationFrame(()=>{ appearanceSyncFrame=0; syncAtomAppearanceCells(); });
+}
+function appearanceSites(structure,manual=cifState.structurePositionEditingMode==='individual'){
   const orbits=fn.parentAppearanceOrbits(structure);
-  const manual=cifState.structurePositionEditingMode==='individual';
-  const explicitManualSites=!orbits && manual && Array.isArray(structure?.atoms)
-    ? structure.atoms.map((atom,index)=>({...atom,manualIndex:index})) : null;
-  const sites=manual?(orbits?.manualSites||explicitManualSites||structure?.asymmetricSites||[]):
+  const explicitManualSites=!orbits && manual && Array.isArray(structure?.atoms) ? structure.atoms : null;
+  return manual?(orbits?.manualSites||explicitManualSites||structure?.asymmetricSites||[]):
     (orbits?.sites||structure?.asymmetricSites||[]);
-  const displayLabels=orbits?null:structureSiteDisplayLabels(structure);
-  const header=document.createElement("div");
-  header.className="atoms-table-head";
-  for(const text of ["Element / Site","Visible","Color","Size"]){const cell=document.createElement("span");cell.textContent=text;header.appendChild(cell);}
-  host.appendChild(header);
-  if(!elements.length) return; // No atoms: the header only (no note).
-  function makeRow(label,key,element,isSite){
-    const row=document.createElement("div");row.className="atoms-table-row"+(isSite?" atoms-site-row":" atoms-element-row");
-    const name=document.createElement(isSite?"span":"button");name.className="atoms-row-name";
-    if(!isSite){name.type="button";name.setAttribute("aria-expanded",String(cifState.expandedAtomElements.has(element)));}
-    name.textContent=(isSite?"↳ ":cifState.expandedAtomElements.has(element)?"▾ ":"▸ ")+label;
-    const visible=document.createElement("input");visible.type="checkbox";visible.className="atoms-visible";
-    visible.checked=isSite?cifState.atomSiteVisibility.get(key)!==false:cifState.structureAtomVisibility.get(element)!==false;
-    visible.title=`Show ${label}`;
-    const color=document.createElement("input");color.type="color";color.className="atoms-color";
-    color.value=(isSite?cifState.atomSiteColors.get(key):null)||fn.elementColor(element);
-    color.title=`${label} color`;
-    const size=document.createElement("input");size.type="number";size.className="atoms-size";size.min="2";size.max="30";size.step="1";
-    size.value=String((isSite?cifState.atomSiteSizes.get(key):null)??fn.elementRadius(element));
-    size.title=`${label} display size`;
-    const commit=()=>{fn.saveStructureViewerState();fn.renderCifStructureIfVisible();};
-    color.addEventListener("input",()=>{
-      if(isSite) cifState.atomSiteColors.set(key,color.value);
-      else {
-        cifState.structureAtomColorOverrides.set(element,color.value);
-        for(const [index,site] of sites.entries()) if(String(site.element)===element) cifState.atomSiteColors.delete(`site:${index}`);
-        syncDefaultMomentColorsForElement(element,color.value);
-        for(const child of [...host.querySelectorAll('.atoms-site-row')].filter(row=>row.dataset.element===element).map(row=>row.querySelector('.atoms-color')).filter(Boolean)) child.value=color.value;
-      }
-      commit();
-    });
-    size.addEventListener("input",()=>{
-      if(size.value===""||!Number.isFinite(Number(size.value)))return;
-      const v=Math.max(2,Math.min(30,Number(size.value)));
-      if(isSite)cifState.atomSiteSizes.set(key,v);
-      else {
-        cifState.structureAtomSizeOverrides.set(element,v); cifState.structureAtomSizeCleared.delete(element);
-        for(const [index,site] of sites.entries()) if(String(site.element)===element) cifState.atomSiteSizes.delete(`site:${index}`);
-        for(const child of [...host.querySelectorAll('.atoms-site-row')].filter(row=>row.dataset.element===element).map(row=>row.querySelector('.atoms-size')).filter(Boolean))child.value=String(v);
-      }
-      commit();
-    });
-    visible.addEventListener("change",()=>{
-      if(isSite)cifState.atomSiteVisibility.set(key,visible.checked);
-      else {
-        cifState.structureAtomVisibility.set(element,visible.checked);
-        for(const [index,site] of sites.entries()) if(String(site.element)===element) cifState.atomSiteVisibility.delete(`site:${index}`);
-        for(const child of [...host.querySelectorAll('.atoms-site-row')].filter(row=>row.dataset.element===element).map(row=>row.querySelector('.atoms-visible')).filter(Boolean))child.checked=visible.checked;
-      }
-      commit();
-    });
-    // Twelve directly accessible presets (6 by 2) plus a native RGB picker, per row.
-    // All changes use the existing input handler (persistence, site overrides,
-    // element-wide propagation, spin default colors, 3D display).
-    const colorCell=document.createElement("div");
-    colorCell.className="atoms-color-cell";
-    const presetColors=cifState.STRUCTURE_PALETTE.slice(0,12);
-    const presetGrid=document.createElement("div");
-    presetGrid.className="atoms-preset-grid";
-    const presetButtons=presetColors.map(hex=>{
-      const button=document.createElement("button");
-      button.type="button";
-      button.className="atoms-preset-color";
-      button.style.backgroundColor=hex;
-      button.title=`Set ${label} color to ${hex}`;
-      button.setAttribute("aria-label",`Set ${label} color to ${hex}`);
-      button.dataset.color=hex;
-      button.addEventListener("click",()=>{
-        color.value=hex;
-        color.dispatchEvent(new Event("input",{bubbles:true}));
-      });
-      presetGrid.appendChild(button);
-      return button;
-    });
-    const syncPresetSelection=()=>{
-      for(const button of presetButtons){
-        const selected=button.dataset.color===color.value.toLowerCase();
-        button.classList.toggle("selected",selected);
-        button.setAttribute("aria-pressed",String(selected));
-      }
-    };
-    colorCell.appendChild(presetGrid);
-    color.addEventListener("input",syncPresetSelection);
-    color.classList.add("atoms-rgb-picker");
-    color.title=`${label}: custom RGB color`;
-    color.setAttribute("aria-label",`${label}: custom RGB color`);
-    colorCell.appendChild(color);
-    syncPresetSelection();
-    if(!isSite)name.addEventListener("click",()=>{
-      if(cifState.expandedAtomElements.has(element))cifState.expandedAtomElements.delete(element);else cifState.expandedAtomElements.add(element);
-      updateStructureAtomColorRows(elements,structure);
-    });
-    row.dataset.element=element;
-    const selectionKey=isSite?key:`element:${element}`;
-    row.dataset.selectionKey=selectionKey;
-    row.classList.toggle('atoms-row-selected',cifState.selectedAppearanceRowKeys.has(selectionKey));
-    row.addEventListener('click',event=>{
-      if(event.target.closest('input,.atoms-color-cell,.atoms-size'))return;
-      selectAppearanceRow(selectionKey,row,event);
-    });
-    row.append(name,visible,colorCell,size);
-    return row;
+}
+function rowElement(row){
+  return fn.normalizeCifElement(row.querySelector('[data-cif-atom-field="element"]')?.value);
+}
+function rowMatchesSite(row,site){
+  if(!site || rowElement(row)!==fn.normalizeCifElement(site.element)) return false;
+  for(const k of ['x','y','z']){
+    const a=Number(fn.cifPositionInputValue(row.querySelector(`[data-cif-atom-field="${k}"]`)));
+    const b=Number(site[k]);
+    if(!Number.isFinite(a) || !Number.isFinite(b)) return false;
+    const d=a-b;
+    if(Math.abs(d-Math.round(d))>2e-4) return false;
   }
-  for(const element of elements){
-    const itemSites=sites.map((site,index)=>({...site,index})).filter(site=>String(site.element)===element);
-    host.appendChild(makeRow(`${element} (${itemSites.length})`,null,element,false));
-    if(cifState.expandedAtomElements.has(element)) for(const site of itemSites){
-      const key=manual?`manual-site:${site.index}`:`site:${site.index}`;
-      const label=manual ? `${element}${itemSites.findIndex(item=>item.index===site.index)+1}`:
-        String(displayLabels?.get(String(site.label))||site.label||`${element}${site.index+1}`);
-      host.appendChild(makeRow(label,key,element,true));
+  return true;
+}
+function appearanceRows(){ return [...document.querySelectorAll('#cifAtomRows .cif-atom-row')]; }
+function displayedAppearanceRows(){ return appearanceRows().filter(row=>!row.hidden); }
+function siteKeyOfRow(row,index,sites,manual){
+  let j=rowMatchesSite(row,sites[index]) ? index : -1;
+  if(j<0){
+    const all=sites.map((site,i)=>rowMatchesSite(row,site)?i:-1).filter(i=>i>=0);
+    if(all.length===1) j=all[0];
+  }
+  return j<0 ? null : (manual?`manual-site:${j}`:`site:${j}`);
+}
+function rowLook(row){
+  const key=row.dataset.appearanceKey||null, element=rowElement(row);
+  return {
+    key, element,
+    visible:cifState.structureAtomVisibility.get(element)!==false && !(key && cifState.atomSiteVisibility.get(key)===false),
+    size:(key && cifState.atomSiteSizes.has(key)) ? cifState.atomSiteSizes.get(key) : fn.elementRadius(element),
+    color:((key && cifState.atomSiteColors.get(key)) || (element ? fn.elementColor(element) : '#808080')).toLowerCase()
+  };
+}
+function syncAtomAppearanceCells(){
+  bindAtomAppearanceHeader();
+  const structure=appearanceContext.structure;
+  const manual=cifState.structurePositionEditingMode==='individual';
+  const sites=structure ? appearanceSites(structure,manual) : [];
+  for(const [index,row] of appearanceRows().entries()){
+    bindAtomAppearanceCells(row);
+    const key=siteKeyOfRow(row,index,sites,manual);
+    if(key) row.dataset.appearanceKey=key; else delete row.dataset.appearanceKey;
+    const look=rowLook(row);
+    const visible=row.querySelector('.cif-atom-visible'), size=row.querySelector('.cif-atom-size'), color=row.querySelector('.cif-atom-color');
+    // A row not (yet) in the Structure has no display of its own.
+    for(const input of [visible,size,color]) if(input) input.disabled=!key;
+    if(visible) visible.checked=look.visible;
+    if(size && document.activeElement!==size) size.value=String(look.size);
+    if(color) color.value=look.color;
+  }
+  syncAtomAppearanceHeader();
+}
+function syncAtomAppearanceHeader(){
+  const rows=displayedAppearanceRows().filter(row=>row.dataset.appearanceKey);
+  const looks=rows.map(rowLook);
+  const checkbox=$('cifAtomBulkVisible'), label=$('cifAtomBulkElement'), color=$('cifAtomBulkColor');
+  const selected=cifState.structurePositionTableElement||'*';
+  if(label) label.textContent=selected==='*' ? 'All' : selected;
+  if(checkbox){
+    checkbox.disabled=!looks.length;
+    checkbox.checked=looks.length>0 && looks.every(l=>l.visible);
+    checkbox.indeterminate=looks.some(l=>l.visible) && !checkbox.checked;
+  }
+  if(color){
+    color.disabled=!looks.length;
+    color.value=looks[0]?.color || '#808080';
+  }
+}
+// Elements of the rows shown in Display.
+function displayedElements(){
+  return [...new Set(displayedAppearanceRows().map(rowElement).filter(Boolean))];
+}
+// Remove the per-site settings of the given elements (both Modes).
+function clearSiteSettings(map,elements){
+  const structure=appearanceContext.structure;
+  if(!structure) return;
+  for(const manual of [false,true]){
+    for(const [i,site] of appearanceSites(structure,manual).entries())
+      if(elements.includes(fn.normalizeCifElement(site.element))) map.delete(manual?`manual-site:${i}`:`site:${i}`);
+  }
+}
+function commitAppearance(){
+  syncAtomAppearanceCells();
+  fn.saveStructureViewerState();
+  fn.renderCifStructureIfVisible();
+}
+function bindAtomAppearanceHeader(){
+  const checkbox=$('cifAtomBulkVisible'), color=$('cifAtomBulkColor');
+  if(checkbox && !checkbox.dataset.bound){
+    checkbox.dataset.bound='1';
+    checkbox.addEventListener('change',()=>{
+      const elements=displayedElements();
+      for(const el of elements) cifState.structureAtomVisibility.set(el,checkbox.checked);
+      clearSiteSettings(cifState.atomSiteVisibility,elements);
+      commitAppearance();
+    });
+  }
+  if(color && !color.dataset.bound){
+    color.dataset.bound='1';
+    color.addEventListener('input',()=>{
+      const elements=displayedElements();
+      for(const el of elements){
+        cifState.structureAtomColorOverrides.set(el,color.value);
+        syncDefaultMomentColorsForElement(el,color.value);
+      }
+      clearSiteSettings(cifState.atomSiteColors,elements);
+      commitAppearance();
+    });
+  }
+}
+function bindAtomAppearanceCells(row){
+  if(row.dataset.lookBound) return;
+  row.dataset.lookBound='1';
+  const visible=row.querySelector('.cif-atom-visible'), size=row.querySelector('.cif-atom-size'), color=row.querySelector('.cif-atom-color');
+  visible?.addEventListener('change',()=>{
+    const key=row.dataset.appearanceKey, element=rowElement(row);
+    if(!key) return;
+    if(visible.checked && cifState.structureAtomVisibility.get(element)===false){
+      // The element was hidden as a whole: keep its other atoms hidden.
+      cifState.structureAtomVisibility.set(element,true);
+      for(const other of appearanceRows())
+        if(other!==row && other.dataset.appearanceKey && rowElement(other)===element) cifState.atomSiteVisibility.set(other.dataset.appearanceKey,false);
     }
-  }
+    cifState.atomSiteVisibility.set(key,visible.checked);
+    commitAppearance();
+  });
+  size?.addEventListener('input',()=>{
+    const key=row.dataset.appearanceKey;
+    if(!key || size.value==='' || !Number.isFinite(Number(size.value))) return;
+    cifState.atomSiteSizes.set(key,Math.max(2,Math.min(30,Number(size.value))));
+    commitAppearance();
+  });
+  size?.addEventListener('change',()=>{ if(size.value==='') size.value=String(rowLook(row).size); });
+  color?.addEventListener('input',()=>{
+    const key=row.dataset.appearanceKey;
+    if(!key) return;
+    cifState.atomSiteColors.set(key,color.value);
+    commitAppearance();
+  });
 }
 }

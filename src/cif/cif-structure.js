@@ -440,6 +440,38 @@ function buildMagneticSuperspaceOperations(doc,warnings){
   }
   return result;
 }
+// The three-dimensional parts of the superspace operations (with the
+// centering), as "x,y,z" operations: for a superspace mCIF whose modulation
+// is not supported, the atoms are still expanded by the symmetry of the file.
+function superspaceSpatialOperations(doc){
+  const opNames=['_space_group_symop_magn_ssg_operation.algebraic','_space_group_symop.magn_ssg_operation_algebraic'];
+  const centerNames=['_space_group_symop_magn_ssg_centering.algebraic','_space_group_symop.magn_ssg_centering_algebraic'];
+  const ops=magneticOperators(doc,opNames);
+  if(!ops) return null;
+  const centers=magneticOperators(doc,centerNames)||['x1,x2,x3,x4,+1'];
+  const spatial=text=>{
+    const parts=String(text).replace(/\s+/g,'').toLowerCase().split(',');
+    if(parts.length<4) throw new Error('bad operation');
+    return parts.slice(0,3).map(v=>v.replace(/x1/g,'x').replace(/x2/g,'y').replace(/x3/g,'z'));
+  };
+  const fraction=v=>{
+    const w=((v%1)+1)%1;
+    for(let d=1;d<=24;d++){ const n=Math.round(w*d); if(Math.abs(w*d-n)<1e-6) return n%d===0 ? '' : `+${n%d}/${d}`; }
+    return `+${w}`;
+  };
+  const out=[], seen=new Set();
+  try{
+    for(const centering of centers){
+      const shift=spatial(centering).map(part=>parseLinearCombination(part,['x','y','z']).constant);
+      for(const op of ops){
+        const text=spatial(op).map((part,i)=>part+fraction(shift[i])).join(',');
+        symmetryRotationMatrix(text);
+        if(!seen.has(text)){ seen.add(text); out.push(text); }
+      }
+    }
+  }catch(_e){ return null; }
+  return out.length ? out : null;
+}
 function cellWaveVectors(doc){
   const loop=doc.loops.find(lp=>lp.tags.includes('_cell_wave_vector_x') && lp.tags.includes('_cell_wave_vector_y') && lp.tags.includes('_cell_wave_vector_z'));
   if(!loop) return [];
@@ -554,7 +586,15 @@ export function parseCifStructure(text){
   const superspaceOps=fourierInfo.supported ? buildMagneticSuperspaceOperations(doc,warnings) : null;
   let symops=(magneticOps||superspaceOps) ? [] : findSymmetryOperations(doc);
   let symmetryWarned=false;
-  if(!(magneticOps||superspaceOps) && !hasSymmetryOperations(doc)){
+  // A superspace mCIF that is not supported (several wave vectors, or x4
+  // depending on x1, x2, x3): the atoms still follow the operations of the
+  // file (their three-dimensional parts); the moments are not shown.
+  const spatialOnly=(!(magneticOps||superspaceOps) && !hasSymmetryOperations(doc)) ? superspaceSpatialOperations(doc) : null;
+  if(spatialOnly){
+    symops=spatialOnly;
+    symmetryWarned=true;
+  }
+  if(!(magneticOps||superspaceOps) && !spatialOnly && !hasSymmetryOperations(doc)){
     const std=standardOperationsForCif(doc);
     if(std?.ops){
       symops=std.ops;
