@@ -7,13 +7,12 @@ export function installAtomAppearance(ctx){
     $, getSelectedCifFileName, getSelectedCifStructure, getSelectedCifText
   }, state:cifState, fn}=ctx;
   Object.assign(fn,{
-    atomDisplayColor, atomDisplaySize, atomIsVisible, atomSiteKey, complementaryAtomOutlineColor,
-    currentStructureForViewer, elementRadius, magneticCellMultiplicity, mcifParentStructure, parentAppearanceOrbits, sitesOf
+    atomDisplayColor, atomDisplaySize, atomIsVisible, complementaryAtomOutlineColor,
+    currentStructureForViewer, elementRadius, mcifParentStructure, parentAppearanceOrbits, sitesOf
   });
 // Site-level presentation overrides are separate from crystallographic data.
 // Using sourceSiteIndex keeps symmetry-generated mates together with their site.
 cifState.atomSiteColors=new Map(); cifState.atomSiteSizes=new Map(); cifState.atomSiteVisibility=new Map();
-cifState.expandedAtomElements=new Set();
 // Appearance in an mCIF is grouped by PARENT crystallographic orbits;
 // magnetic moments and their sourceSiteIndex remain in the original magnetic
 // supercell. This makes Ni(1) refer to all symmetry-equivalent Ni positions.

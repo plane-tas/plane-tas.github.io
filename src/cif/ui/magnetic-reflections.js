@@ -157,7 +157,6 @@ function initializeGeneratorTableOutsideClick(){
     // instantly cleared when the clicked row is detached from the DOM.
     const path=typeof event.composedPath==='function'?event.composedPath():[];
     if(!target.closest('#cifAtomRows .cif-atom-row, #mcifStructurePane, #mcifTabStructure')) fn.clearCifAtomRowSelection();
-    if(!target.closest('#cifAtomColorRows .atoms-table-row, #mcifStructurePane, #mcifTabStructure'))fn.clearAppearanceRowSelection();
     if(!target.closest('#cifBondRows .structure-bond-row')) fn.clearStructureBondSelection();
     if(!target.closest('#cifMagMomentRows .structure-moment-row, #mcifStructurePane, #mcifTabStructure')) fn.clearSpinRowSelection();
     if(!path.some(node=>node?.id==='cifReflectionRows')) fn.clearCifReflectionRowSelection();

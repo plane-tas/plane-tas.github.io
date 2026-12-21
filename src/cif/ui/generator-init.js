@@ -256,7 +256,7 @@ async function initializeCifGenerator(){
       const nameInput=$("cifGeneratedName");
       const previousName=nameInput?.value ?? "generated_structure";
       if(nameInput) nameInput.value=fn.nextCifGeneratedBaseName(previousName);
-      try{ if(mcif) fn.generateP1McifForReview(); else fn.generateCifForReview(); }
+      try{ if(mcif) fn.generateMcifForReview(); else fn.generateCifForReview(); }
       catch(err){
         if(nameInput) nameInput.value=previousName;
         if(mcif) fn.invalidateGeneratedMcif(); else fn.invalidateGeneratedCif("");
@@ -459,10 +459,6 @@ async function initializeCifGenerator(){
         button.dataset.nuclearLiveBound="1";
       }
     }
-    // Atoms settings can affect displayed structure; keep the nuclear table in
-    // step even when controls are rebuilt dynamically. Pure color changes do
-    // not alter physical intensities, but are harmlessly coalesced here.
-    $("cifAtomColorRows")?.addEventListener("change",()=>fn.scheduleLiveReflectionRecalc({nuclear:true,magnetic:false}));
     // Spins, propagation vector and structure type only affect magnetic peaks.
     // Recalculate automatically only once a magnetic table has been requested.
     const requestMagneticUpdate=()=>fn.scheduleLiveReflectionRecalc({nuclear:false,magnetic:true});

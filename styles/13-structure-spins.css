@@ -321,11 +321,6 @@
 @media (min-width:701px){
   #structurePanel .structure-moment-axis-row.structure-spin-mode-row{grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr))!important}
 }
-/* Structure editor: a tab title (Atomic positions) has the size of the
-   other section titles; sub-headings (Crystallographic / Magnetic unit
-   cell, Anisotropic Uij) are bold at no less than the label size. */
-#structurePanel .cif-atom-heading > div > h3{font-size:var(--plane-tab-heading-font)!important}
-#structurePanel .cif-cell-box legend,
 #structurePanel #cifAtomDetailed > summary{font-size:var(--plane-tab-label-font)!important;font-weight:700!important}
 
 /* Cell & atoms: space group on one line, lattice on one line, then the atom
@@ -336,7 +331,6 @@
 #structurePanel .cif-cell-lines .cif-lattice-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:calc(6px * var(--tas-density));margin:0!important;}
 #structurePanel .cif-cell-lines .cif-lattice-grid label{min-width:0;}
 #structurePanel .cif-magnetic-cell-box[hidden]{display:none!important;}
-#structurePanel .cif-magnetic-cell-box .cif-magnetic-cell-text{margin:0;}
 #structurePanel .cif-magnetic-cell-box .cif-release-note{margin:0;}
 #structurePanel .structure-position-editor-toolbar input{min-width:0;width:100%;box-sizing:border-box;}
 #cifGeneratorPanel #cifAtomTable{

@@ -1,11 +1,9 @@
 /* Structure editor (CIF/mCIF Generator): Cell tab and shared editor layout.
    Load order is significant: styles/*.css are linked in numeric order from index.html. */
 
-.cif-pane-heading h3,.cif-atom-heading h3{margin:0 0 calc(4px * var(--tas-density))}
 .cif-space-group-picker label{min-width:0}
 .cif-filename-entry input{border-top-right-radius:0;border-bottom-right-radius:0}
 
-.cif-heading-actions button{white-space:nowrap}
 .structure-control-section h3{
   margin:0 0 calc(8px * var(--tas-density)) 0;
 }
@@ -130,7 +128,6 @@
 
 .cif-generator-input-pane,.cif-generator-output-pane{min-width:0;border:calc(1px * var(--tas-density)) solid #d5d5d5;border-radius:calc(7px * var(--tas-density));background:#fff}
 .cif-generator-input-pane{padding:calc(12px * var(--tas-density))}
-.cif-generator-setup{display:grid;grid-template-columns:1fr;gap:calc(8px * var(--tas-density));align-items:end;margin-top:calc(12px * var(--tas-density))}
 .cif-lattice-grid{display:grid;grid-template-columns:repeat(3,minmax(calc(85px * var(--tas-density)),1fr));gap:calc(8px * var(--tas-density))}
 .cif-lattice-grid input{width:100%;max-width:none}
 
@@ -141,9 +138,7 @@
 
 .cif-generator-source-row .cif-file-name{width:100%;min-width:0;}
 .cif-generator-section{min-width:0}
-.cif-generator-section .cif-pane-heading{align-items:center}
 .cif-generator-file-name .cif-filename-entry{width:100%}
-.cif-source-button-row button{width:100%;white-space:nowrap}
 
 /* Four numeric inputs share available width; no changes to 3D plot. */
 #structurePanel .structure-moment-row{
@@ -211,50 +206,9 @@
 }
 
 /* Match CIF/mCIF source-section spacing and keep both interfaces legible. */
-#cifGeneratorPanel .cif-generator-source-section .cif-pane-heading{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:calc(8px * var(--tas-density));
-  margin:0;
-}
-#cifGeneratorPanel .cif-generator-source-section .cif-pane-heading h3{
-  margin:0 0 calc(7px * var(--tas-density));
-}
 #cifGeneratorPanel .cif-generator-source-row > input{
   min-width:0;
   width:100%;
-}
-#cifGeneratorPanel .cif-generator-source-section .cif-generator-file-name{
-  display:block;
-  width:100%;
-  margin-top:calc(8px * var(--tas-density));
-}
-#cifGeneratorPanel .cif-generator-source-section .cif-source-button-row{
-  display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:calc(8px * var(--tas-density));
-  margin-top:calc(8px * var(--tas-density));
-}
-#cifGeneratorPanel .cif-lattice-information-heading{
-  align-items:center;
-  justify-content:space-between;
-  flex-wrap:wrap;
-  gap:calc(8px * var(--tas-density));
-}
-#cifGeneratorPanel .cif-lattice-information-heading h3{margin:0;}
-#cifGeneratorPanel .cif-lattice-information-section .cif-generator-setup{margin-top:calc(8px * var(--tas-density));}
-#cifGeneratorPanel .cif-lattice-information-section .cif-lattice-grid{margin-top:calc(12px * var(--tas-density));}
-@media(max-width:760px){
-  
-  
-  
-  
-  #cifGeneratorPanel .cif-generator-source-section .cif-source-button-row > button{
-    min-width:0;
-    white-space:normal;
-    overflow-wrap:anywhere;
-  }
 }
 #cifGeneratorPanel .cif-generator-output-pane > .cif-output-tabs{
   flex:0 0 auto;
@@ -270,18 +224,6 @@
   width:100%;
   box-sizing:border-box;
 }
-#cifGeneratorPanel .cif-generator-input-pane .cif-pane-heading h3{
-  margin:0;
-}
-#cifGeneratorPanel .cif-generator-source-section :is(.cif-file-name, .cif-filename-entry input, .cif-filename-suffix){
-  box-sizing:border-box;
-  font-weight:400;
-  line-height:1.35;
-  min-height:calc(36px * var(--tas-density));
-}
-#cifGeneratorPanel .cif-generator-source-section .cif-generator-source-row > .cif-file-name{
-  min-width:0;
-}
 /* Editor and output side by side.  No scroll anchoring: short editor tabs
    must not make the browser compensate when the output pane changes at
    narrower widths. */
@@ -296,14 +238,6 @@
   overflow-anchor:none;
 }
 #structurePanel .generator-unified-left{padding:calc(12px * var(--tas-density));}
-#structurePanel .generator-shared-file .cif-pane-heading{margin-bottom:calc(9px * var(--tas-density));align-items:center;}
-#structurePanel .generator-shared-file .cif-pane-heading h3,
-#structurePanel .generator-output-heading{
-  font-weight:700!important;
-  line-height:1.3;
-  margin:0 0 calc(8px * var(--tas-density));
-}
-#structurePanel .generator-shared-file .cif-pane-heading h3{margin:0;}
 #structurePanel .generator-shared-file .cif-generator-source-row{
   min-width:0;max-width:100%;
 }
@@ -326,11 +260,6 @@
 }
 #structurePanel .generator-mode-pane .structure-control-section:first-child{padding-top:0;}
 #structurePanel .generator-mode-pane .structure-control-section:last-child{padding-bottom:0;}
-#structurePanel .generator-mode-pane .cif-generator-source-section{
-  padding-top:0;
-}
-#structurePanel .generator-mode-pane .cif-source-button-row > button{min-height:calc(36px * var(--tas-density));
-}
 #structurePanel .generator-unified-right > .generator-output-pane{
   box-sizing:border-box;
   display:block;
@@ -392,7 +321,6 @@
 #cifGeneratorPanel .cif-atom-row.cif-atom-drop-after .cif-atom-cell{box-shadow:inset 0 calc(-2px * var(--tas-density)) 0 #4488bd;}
 #structurePanel .generator-unified-editor{display:block!important;}
 
-#structurePanel .structure-config-panel > .cif-lattice-information-section{border:0;margin:0;padding:0;}
 
 /* One shared export filename and two output-action rows. */
 
@@ -427,45 +355,6 @@
 }
 /* Keep the file headings and their Show buttons on the same row on phones.
    Scope only these two headings; other editor headings retain their layout. */
-#structurePanel .generator-shared-file > .cif-pane-heading,
-#structurePanel .cif-generator-source-section > .cif-pane-heading {
-  display: flex !important;
-  flex-direction: row !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  flex-wrap: nowrap !important;
-  gap: calc(6px * var(--tas-density)) !important;
-  min-width: 0;
-}
-#structurePanel .generator-shared-file > .cif-pane-heading h3,
-#structurePanel .cif-generator-source-section > .cif-pane-heading h3 {
-  flex: 0 1 auto;
-  min-width: 0;
-  margin: 0 !important;
-  white-space: nowrap;
-}
-#structurePanel .generator-shared-file > .cif-pane-heading .cif-heading-actions,
-#structurePanel .cif-generator-source-section > .cif-pane-heading .cif-heading-actions {
-  display: flex;
-  flex: 0 1 auto;
-  min-width: 0;
-  flex-wrap: nowrap !important;
-  justify-content: flex-end !important;
-}
-#structurePanel .generator-shared-file > .cif-pane-heading .cif-heading-actions button,
-#structurePanel .cif-generator-source-section > .cif-pane-heading .cif-heading-actions button {
-  flex: 0 1 auto !important;
-  width: auto !important;
-  min-width: 0;
-  white-space: nowrap;
-}
-@media (max-width: 450px) {
-  #structurePanel .generator-shared-file > .cif-pane-heading .cif-heading-actions button,
-  #structurePanel .cif-generator-source-section > .cif-pane-heading .cif-heading-actions button {
-    font-size: calc(11px * var(--tas-density)) !important;
-    padding-inline: calc(5px * var(--tas-density)) !important;
-  }
-}
 
 /* CIF/mCIF generation and reflection messages must remain legible even in the
    compact desktop layout. Includes "Generate CIF first ..." and error notices. */
@@ -509,13 +398,8 @@
    including on the first paint before scripts initialize. */
 /* The mCIF note keeps its line with CIF too (invisible), so the output
    controls do not move when the format changes. */
-#structurePanel #cifMcifBnsNotice.format-cif{visibility:hidden}
 
 /* Previously forced-small CIF file headings and view-control captions. */
-#structurePanel .generator-shared-file > .cif-pane-heading h3,
-#structurePanel #cifGeneratorPanel .cif-generator-source-section .cif-pane-heading h3 {
-  font-size: var(--plane-tab-heading-font) !important;
-}
 #structurePanel .generator-structure-view-controls label:has(> select),
 #structurePanel .structure-plot-toolbar label:has(> select) {
   font-size: var(--plane-tab-label-font) !important;
@@ -572,10 +456,6 @@
   overscroll-behavior:contain;
   scrollbar-gutter:stable;
 }
-#structurePanel .cif-cell-box legend{padding:0 6px;}
-#structurePanel .cif-cell-box[hidden]{display:none!important;}
-#structurePanel .cif-cell-box .cif-generator-setup{margin-top:3px;}
-#structurePanel .cif-cell-box .cif-lattice-grid{margin-top:10px;}
 
 /* k note above the spin table (snapped decimal k / incommensurate k). */
 #structurePanel .cif-structure-editor-note{margin:6px 0 8px;font-size:13px;line-height:1.5}
@@ -592,10 +472,7 @@
 #structurePanel .structure-section-heading > .structure-section-title{margin:0}
 #structurePanel .structure-section-heading > button{flex:none;white-space:nowrap}
 /* mCIF magnetic cell: one line, the multiple of the Cell. */
-#structurePanel .cif-magnetic-cell-text{margin:6px 0 0;font-size:max(var(--plane-tab-label-font),var(--plane-tab-warning-font));line-height:1.45;color:#000;}
-#structurePanel .cif-magnetic-cell-text[hidden]{display:none;}
 /* Magnetic unit cell (Cell): one read-only line, k, cell and group. */
-#structurePanel .cif-magnetic-cell-text{white-space:pre-wrap}
 /* Spins: Magnetic space group.  Empty: the mCIF is written in P1 (the field
    shows that and the group of the spins); a name entered or chosen is checked
    against the spins and used for the mCIF.  The message has its place on

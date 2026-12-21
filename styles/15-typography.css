@@ -30,7 +30,6 @@
 /* Section headings, including Input/Output file and Structure editor. */
 .tab-panel h2,
 .tab-panel h3,
-.tab-panel .cif-section-title,
 .tab-panel .script-pane-heading,
 .tab-panel .structure-section-title {
   font-size: var(--plane-tab-heading-font) !important;

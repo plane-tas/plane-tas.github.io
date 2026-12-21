@@ -14,8 +14,7 @@ export function installReflectionTable(ctx){
     state:cifState, fn}=ctx;
   Object.assign(fn,{
     clearCifReflectionRowSelection, downloadCifReflectionTable, downloadPowderPattern, initializeReflectionTable,
-    renderCifReflectionTable, renderReflectionPowderPlot, setCifReflectionSort, setReflectionData,
-    updateCifReflectionSortHeaders
+    renderCifReflectionTable, renderReflectionPowderPlot, setReflectionData
   });
 
 const MAX_RENDERED_ROWS=3000;
@@ -59,7 +58,6 @@ function setReflectionData({nuclear=null,magnetic=null,notes=[],wavelength=null,
   cifState.reflectionData={rows,parentKnown,incommensurate:!!incommensurate,plotRange,wavelength:Number(wavelength)||nuclear?.wavelength||null,
     lattice:parentKnown ? (nuclearLattice||magnetic?.lattice) : magnetic?.lattice,
     notes:notes.filter(Boolean)};
-  cifState.lastGeneratedReflections=rows;
   renderCifReflectionTable();
 }
 

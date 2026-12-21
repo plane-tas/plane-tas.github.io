@@ -132,13 +132,6 @@
 #cifGeneratorPanel .cif-generator-input-pane :is(.cif-pane-heading h3, .cif-atom-heading h3){
   line-height:1.3;
 }
-#cifGeneratorPanel .cif-generator-input-pane .cif-heading-actions button,
-#cifGeneratorPanel .cif-generator-source-section .cif-generator-source-row > button,
-#cifGeneratorPanel .cif-generator-source-section .cif-source-button-row > button{
-  box-sizing:border-box;
-  line-height:1.3;
-  min-height:calc(36px * var(--tas-density));
-}
 #structurePanel .generator-mode-pane.hidden,
 #structurePanel .generator-output-pane.hidden,
 #structurePanel .generator-reflection-pane.hidden{display:none!important;}
@@ -176,20 +169,6 @@
   width:100%;min-width:0;
   border:0;
   border-bottom:calc(1px * var(--tas-density)) solid #e1e5ea;
-}
-#structurePanel #generatorReflectionsPane .generator-reflection-settings .cif-pane-heading{
-  align-items:center;
-}
-#structurePanel #generatorReflectionsPane .generator-reflection-settings .cif-pane-heading h3{
-  font-size:calc(15px * var(--tas-density));
-  font-weight:700;
-  line-height:1.3;
-  margin:0;
-}
-#structurePanel #generatorReflectionsPane .generator-reflection-settings .cif-heading-actions button{
-  min-height:calc(36px * var(--tas-density));
-  font-size:calc(14px * var(--tas-density));
-  font-weight:600;
 }
 #structurePanel #generatorReflectionsPane .generator-reflection-settings .cif-generator-beam-grid{
   display:grid;

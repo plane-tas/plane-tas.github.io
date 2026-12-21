@@ -17,7 +17,6 @@ cifState.selectedCifReflectionKey="";
 cifState.cifReflectionSort={key:"intensity",direction:"desc"};
 cifState.lastGeneratedCifParsed=null;
 cifState.lastGeneratedCifSpaceGroup=null;
-cifState.lastGeneratedReflections=[];
 cifState.cifStructureViewMode="a";
 cifState.cifStructureSourcePreference="generated";
 cifState.loadedGeneratorCifStructure=null;
@@ -96,7 +95,6 @@ const initialGeneratorOutputTab=(()=>{
 cifState.generatorOutputTabRestored=false;
 function readSavedGeneratorOutputTab(){return initialGeneratorOutputTab;}
 cifState.MCIF_EDIT_DRAFT_KEY="tas-simulator-mcif-modify-drafts-v1";
-cifState.importedOriginalQ=[];
 cifState.modifiedMagneticDraft=null;
 
 cifState.STRUCTURE_EDITOR_TAB_KEY="tas-simulator-structure-editor-active-tab-v1";
@@ -180,11 +178,9 @@ function discardStructureEditingSession(){
   // Invalidate existing DOM rows, otherwise they may be harvested as edits
   // when the new structure is first rendered.
   fn.clearSpinRowSelection({redraw:false});
-  cifState.selectedAppearanceRowKeys.clear();
   cifState.visibleSpinSelectionSites.clear();
   $("cifMagMomentRows")?.replaceChildren();
   $("cifBondRows")?.replaceChildren();
-  $("cifAtomColorRows")?.replaceChildren();
   cifState.structureControlSignature="";
 }
 // Spin rows built before a restore hold stale checkbox/XYZ values, and

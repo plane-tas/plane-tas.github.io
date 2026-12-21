@@ -10,9 +10,7 @@
   align-items:end;
   margin:calc(8px * var(--tas-density)) 0 calc(12px * var(--tas-density));
 }
-.cif-generator-section .cif-pane-heading h3,.cif-section-title{margin:0 0 calc(7px * var(--tas-density))}
 .cif-generator-file-name{display:block;width:100%;margin-top:calc(8px * var(--tas-density))}
-.cif-source-button-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(8px * var(--tas-density));margin-top:calc(8px * var(--tas-density))}
 #cifGeneratorPanel .cif-generator-input-pane input:not([type=checkbox]):not([type=radio]):not([type=file]),
 #cifGeneratorPanel .cif-generator-input-pane select,
 .absorption-left input:not([type=checkbox]):not([type=radio]):not([type=file]),
@@ -60,11 +58,6 @@
   flex:none;
 }
 /* Use the same button typography in CIF and mCIF generation actions. */
-#cifGeneratorPanel .cif-source-button-row > button{
-  white-space:normal;
-  overflow-wrap:anywhere;
-  line-height:1.25;
-}
 #cifGeneratorPanel .cif-generator-input-pane,
 #cifGeneratorPanel .cif-generator-output-pane,
 #structurePanel .structure-viewer-main{
@@ -323,8 +316,6 @@
   #structurePanel .structure-config-tabs{grid-template-columns:repeat(3,minmax(0,1fr))!important;}
 }
 
-#structurePanel .cif-unified-output-buttons { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: calc(6px * var(--tas-density)); }
-#structurePanel .cif-unified-output-buttons > button { min-width: 0; }
 
 /* Three unified output tabs: Structure / Reflections / CIF-mCIF Preview.
    Override older 4-column desktop and 2-column mobile/container rules. */
@@ -339,8 +330,6 @@
   }
 }
 
-#structurePanel .atoms-table-head{position:sticky;top:0;z-index:2;background:var(--panel-bg,#fff);font-weight:700;padding:calc(5px * var(--tas-density)) calc(2px * var(--tas-density));border-bottom:calc(1px * var(--tas-density)) solid #d7dce3;}
-#structurePanel .atoms-site-row{background:rgba(120,140,160,.055);}
 
 #cifGeneratorPanel .cif-thermal-index{
   background:#fafafa;
@@ -361,15 +350,10 @@
    override that so all cells of the same atom disappear together. */
 #structurePanel #cifAtomRows .cif-atom-row[hidden],
 #structurePanel #cifAtomDetailedRows .cif-thermal-row[hidden]{display:none!important;}
-/* One shared section-heading type size for Positions and Anisotropic Uij. */
-#structurePanel .cif-atom-heading h3,
 #structurePanel #cifAtomDetailed > summary{
   line-height:1.3;
 }
 
-/* Atomic positions and Anisotropic Uij: one step below Structure editor
-   (17px vs its 19px), consistently across zoom and density settings. */
-#structurePanel .cif-atom-heading > div > h3,
 #structurePanel #cifAtomDetailed > summary{
   font-weight:700!important;
   line-height:1.35;

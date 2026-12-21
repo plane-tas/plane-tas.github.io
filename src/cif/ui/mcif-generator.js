@@ -1,7 +1,7 @@
 // mCIF generation: single-k export (symmetry from the spins, or P1) and modified imported mCIF.
 // Part of the CIF/Structure UI (see ../cif-ui.js for how the parts are wired).
 import {CIF_OUTPUT_FORMAT_STORAGE_KEY} from './constants.js';
-import {atomSiteKey, exportCommensurateMcif, exportMagneticCellMcif, rationalApprox} from '../mcif-export.js';
+import {atomSiteKey, exportCommensurateMcif, exportMagneticCellMcif} from '../mcif-export.js';
 import {exportIncommensurateP1Mcif} from '../mcif-incommensurate-export.js';
 import {createMagneticGroupNamer} from '../magnetic-group-name.js';
 
@@ -10,15 +10,12 @@ export function installMcifGenerator(ctx){
     $, getSelectedCifStructure, parseCifStructure
   }, state:cifState, fn}=ctx;
   Object.assign(fn,{
-    generateP1McifForReview, initMcifGeneratorActions, initializeUnifiedOutputActions, setOutputFormat,
+    generateMcifForReview, initMcifGeneratorActions, initializeUnifiedOutputActions, setOutputFormat,
     invalidateGeneratedMcif, replaceMcifMoments, cartesianToMcifCrystalAxis:crystalComponents,
     magneticSymmetryOfEditor, magneticGroupCandidates, magneticGroupMismatch
   });
 
 cifState.lastGeneratedMcifText=""; cifState.lastGeneratedMcifName="";
-function cleanMcifBaseName(name){
-  return fn.cleanStructureBaseName(name);
-}
 function invalidateGeneratedMcif(){
   cifState.lastGeneratedMcifText=""; cifState.lastGeneratedMcifName="";
   if($("cifOutputFormat")?.value==="mcif") fn.setCifGeneratedReady(false);
@@ -64,12 +61,12 @@ function incommensurateMcif(){
   const live=fn.currentMomentSettings();
   const result=exportIncommensurateP1Mcif({lattice:structure.lattice,atoms:structure.atoms,
     q:exact.every(Number.isFinite)?exact:[q.h,q.k,q.l],settingFor:atom=>fn.incommensurateSettingForAtom(atom,live),
-    title:cleanMcifBaseName($("cifGeneratedName")?.value)});
+    title:fn.cleanStructureBaseName($("cifGeneratedName")?.value)});
   // Re-read the file: it must give back the same magnetic sites.
   const check=parseCifStructure(result.text);
   if(!check.incommensurateSingleQ) throw new Error("Generated incommensurate mCIF could not be read back.");
   cifState.lastGeneratedMcifText=result.text;
-  cifState.lastGeneratedMcifName=`${cleanMcifBaseName($("cifGeneratedName")?.value)}.mcif`;
+  cifState.lastGeneratedMcifName=`${fn.cleanStructureBaseName($("cifGeneratedName")?.value)}.mcif`;
   return result;
 }
 // ---- Imported mCIF -> magnetic P1: transfer the ACTUAL magnetic structure ----
@@ -101,48 +98,6 @@ function importedMagneticModel(){
   }
   return {lattice:model.lattice,atoms:model.atoms.map(atom=>({atom,setting:fn.defaultMomentSetting(atom,model)}))};
 }
-function individualSettingsFromMagneticModel(structure,model){
-  const M=model.lattice;
-  // The multiplicity comes from the file (mCIF cell over its parent cell),
-  // not from lattice constants: editing the Cell keeps it.
-  const Ri=fn.magneticCellMultiplicity();
-  if(!Ri) throw new Error("Magnetic cell of the mCIF unknown: moments not transferred.");
-  const q=fn.effectivePropagationVectorForStructure();
-  const N=[q.h,q.k,q.l].map(v=>rationalApprox(v).d);
-  if(N.some((n,i)=>n%Ri[i]!==0 && Ri[i]%n!==0) || Ri.some((r,i)=>r>N[i]))
-    throw new Error(`Magnetic cell ${Ri.join('×')} differs from the k supercell ${N.join('×')}.`);
-  const basis=fn.directLatticeBasis(M);
-  const cart=f=>fn.vecAdd(fn.vecAdd(fn.vecScale(basis.a,f[0]),fn.vecScale(basis.b,f[1])),fn.vecScale(basis.c,f[2]));
-  const wrapd=v=>v-Math.round(v);
-  const used=new Set(),out={};
-  for(let ix=0;ix<N[0];ix++)for(let iy=0;iy<N[1];iy++)for(let iz=0;iz<N[2];iz++){
-    structure.atoms.forEach((atom,i)=>{
-      const f=[atom.x+ix,atom.y+iy,atom.z+iz].map((v,j)=>v/Ri[j]);
-      // The nearest mCIF atom within 0.5 Å (tolerates small edits of atomic
-      // positions): of the same element if there is one, else of any element
-      // (an element changed in the Structure editor keeps the moment of its
-      // site).
-      const nearest=sameElement=>{
-        let best=-1,bestDist=0.5;
-        model.atoms.forEach((m,j)=>{
-          if(sameElement && m.atom.element!==atom.element) return;
-          const d=Math.hypot(...cart([m.atom.x-f[0],m.atom.y-f[1],m.atom.z-f[2]].map(wrapd)));
-          if(d<bestDist){bestDist=d;best=j;}
-        });
-        return best;
-      };
-      let best=nearest(true);
-      if(best<0) best=nearest(false);
-      const setting=best>=0?model.atoms[best].setting:null;
-      if(best>=0) used.add(best);
-      out[`${ix},${iy},${iz}:${atomSiteKey(atom)}`]=setting?{...setting}:{enabled:false,mx:0,my:0,mz:0};
-    });
-  }
-  const lost=model.atoms.filter((m,j)=>m.setting.enabled && !used.has(j));
-  if(lost.length) throw new Error(`${lost.length} mCIF magnetic atom(s) not in the CIF (moved > 0.5 Å?).`);
-  return out;
-}
-
 // BNS names from the operations (magnetic-group-name.js), with the table of
 // the 230 space groups of the Generator.
 let groupNamer=null, groupNamerSource=null;
@@ -151,6 +106,10 @@ function magneticGroupNamer(){
   if(!groups?.length) return null;
   if(groupNamerSource!==groups){ groupNamer=createMagneticGroupNamer(groups); groupNamerSource=groups; }
   return groupNamer.name;
+}
+// Same fractional position (modulo the cell); false without b.
+function samePosition(a,b){
+  return !!b && ["x","y","z"].every(k=>Math.abs(((Number(a[k])-Number(b[k])+0.5)%1+1)%1-0.5)<1e-5);
 }
 // The commensurate magnetic structure of the editor as an mCIF: the
 // operations that keep the atoms and moments (or P1), with the BNS name.
@@ -162,11 +121,10 @@ function commensurateMcifOutput({p1Only=false}={}){
   if(fileModel){
     const shown=fn.currentStructureForViewer()?.structure;
     // Elements changed in Cell & atoms follow the displayed structure.
-    const same=(a,b)=>!!b && ["x","y","z"].every(k=>Math.abs(((Number(a[k])-Number(b[k])+0.5)%1+1)%1-0.5)<1e-5);
     const atoms=fileModel.atoms.map(({atom,setting},i)=>{
       const cart=setting?.enabled ? [setting.mx,setting.my,setting.mz].map(v=>Number(v)||0) : [0,0,0];
       const other=shown?.atoms?.[i];
-      return {x:atom.x,y:atom.y,z:atom.z,element:same(atom,other) ? other.element : atom.element,occupancy:atom.occupancy,
+      return {x:atom.x,y:atom.y,z:atom.z,element:samePosition(atom,other) ? other.element : atom.element,occupancy:atom.occupancy,
         Biso:atom.Biso,Uaniso:atom.Uaniso,sourceLabel:atom.sourceLabel,moment:crystalComponents(fileModel.lattice,cart)};
     });
     if(!fileModel.atoms.some(({setting})=>setting?.enabled)) throw new Error("Enable a spin (Structure editor → Spins) to generate an mCIF.");
@@ -179,8 +137,7 @@ function commensurateMcifOutput({p1Only=false}={}){
   const sameSites=!!displayed && displayed.asymmetricSites?.length===structure.asymmetricSites?.length &&
     structure.asymmetricSites.every((site,i)=>{
       const other=displayed.asymmetricSites[i];
-      return other && site.element===other.element &&
-        ["x","y","z"].every(key=>Math.abs(((Number(site[key])-Number(other[key])+0.5)%1+1)%1-0.5)<1e-5);
+      return site.element===other?.element && samePosition(site,other);
     });
   const live=fn.currentMomentSettings();
   const settings=(structure.asymmetricSites||[]).map((site,siteIndex)=>{
@@ -190,25 +147,22 @@ function commensurateMcifOutput({p1Only=false}={}){
       cifState.structureMomentSettings.get(generatedKey) || (displayKey && cifState.structureMomentSettings.get(displayKey)) ||
       fn.defaultMomentSetting(site,structure);
   });
-  const magneticModel=importedMagneticModel();
-  const manual=!magneticModel && fn.spinEditingIsIndividual(structure);
-  const candidates=manual?fn.individualSpinCandidates(structure):[];
-  const individualSettings=magneticModel ? individualSettingsFromMagneticModel(structure,magneticModel) :
-    manual?Object.fromEntries(candidates.map(site=>[
-    site.individualKey.replace(/^individual:/,""),fn.resolveIndividualSpin(site,structure,live)
-  ])):null;
+  // Manual spins: one setting per atom of the k supercell.
+  const individualSettings=fn.spinEditingIsIndividual(structure) ?
+    Object.fromEntries(fn.individualSpinCandidates(structure).map(site=>[
+      site.individualKey.replace(/^individual:/,""),fn.resolveIndividualSpin(site,structure,live)
+    ])) : null;
   const hasSpin=individualSettings ? Object.values(individualSettings).some(setting=>setting.enabled) :
     settings.some(setting=>setting.enabled);
   if(!hasSpin) throw new Error("Enable a spin (Structure editor → Spins) to generate an mCIF.");
   const q=fn.effectivePropagationVectorForStructure();
   const basis=fn.directLatticeBasis(structure.lattice);
-  const output=exportCommensurateMcif({
+  return exportCommensurateMcif({
     source:generated.text,structure,settings,individualSettings,
     q:[q.h,q.k,q.l],mode:cifState.structureMomentStructureType,
     axis:fn.structureMomentRotationAxisVector(basis),chirality:cifState.structureMomentChirality,
     p1Only,nameGroup:p1Only ? null : magneticGroupNamer()
   });
-  return output;
 }
 // Magnetic symmetry of the structure being edited:
 // {p1, name, number, operations}, or null (no spin, incommensurate, a
@@ -246,7 +200,7 @@ function magneticSymmetryText(output){
   if(output.operationCount===1) return 'magnetic P1';
   return output.groupName ? `${output.groupName}, ${output.operationCount} operations` : `${output.operationCount} operations, group not named`;
 }
-function generateP1McifForReview(){
+function generateMcifForReview(){
   if(fn.spinEditingIsIncommensurate(fn.currentStructureForViewer()?.structure||null)){
     const result=incommensurateMcif();
     if($("cifPreview")) $("cifPreview").textContent=result.text;
@@ -298,8 +252,6 @@ function initializeUnifiedOutputActions(){
   const update=()=>{
     const mcif=format.value==="mcif";
     const word=mcif?"mCIF":"CIF";
-    const notice=$("cifMcifBnsNotice");
-    if(notice){ notice.classList.toggle('format-cif',!mcif); notice.setAttribute('aria-hidden',String(!mcif)); }
     generate.textContent=`Generate ${word}`;
     if($("cifOutputDownload")) $("cifOutputDownload").textContent=`Save ${word}`;
     if($("cifOutputSet")) $("cifOutputSet").textContent=`Set ${word}`;

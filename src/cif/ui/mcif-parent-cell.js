@@ -163,6 +163,22 @@ function originalParentSpaceGroup(text){
     name:value('_parent_space_group.name_h-m_alt','_parent_space_group_name_h-m_alt')||''
   };
 }
+// An operation string "x,y,z" as three rows {row,shift} (x' = row·xyz + shift),
+// or null when it does not have three parts.
+function parseOperation(op){
+  const fraction=t=>{ const [a,b]=String(t).split('/'); return b!==undefined ? Number(a)/Number(b) : Number(a); };
+  const rows=String(op).split(',');
+  if(rows.length!==3) return null;
+  return rows.map(expression=>{
+    const row=[0,0,0]; let shift=0;
+    for(const term of expression.replace(/\s/g,'').replace(/-/g,'+-').split('+').filter(Boolean)){
+      const symbol=term.match(/[xyz]/);
+      if(!symbol) shift+=fraction(term);
+      else{ const c=term.replace(symbol[0],''); row['xyz'.indexOf(symbol[0])]+=fraction(!c||c==='+'?'1':c==='-'?'-1':c); }
+    }
+    return {row,shift};
+  });
+}
 // The magnetic P1 export lists *all* sites. Before using parent symmetry in
 // the editable nuclear cell, collapse those expanded sites into true orbits.
 // Whether the sites, expanded by the operations ("x,y,z" strings), give the
@@ -172,20 +188,11 @@ function sitesReproduceAtoms(sites,operations,atoms){
   if(!Array.isArray(sites)||!sites.length||!Array.isArray(atoms)||!atoms.length||!Array.isArray(operations)) return false;
   const wrap=v=>((v%1)+1)%1;
   const near=(a,b)=>Math.abs(wrap(a-b+0.5)-0.5)<1e-3;
-  const fraction=t=>{ const [a,b]=String(t).split('/'); return b!==undefined ? Number(a)/Number(b) : Number(a); };
   const parsed=[];
   for(const op of operations){
-    const rows=String(op).split(',');
-    if(rows.length!==3) return false;
-    parsed.push(rows.map(expression=>{
-      const row=[0,0,0]; let shift=0;
-      for(const term of expression.replace(/\s/g,'').replace(/-/g,'+-').split('+').filter(Boolean)){
-        const symbol=term.match(/[xyz]/);
-        if(!symbol) shift+=fraction(term);
-        else{ const c=term.replace(symbol[0],''); row['xyz'.indexOf(symbol[0])]+=fraction(!c||c==='+'?'1':c==='-'?'-1':c); }
-      }
-      return {row,shift};
-    }));
+    const rows=parseOperation(op);
+    if(!rows) return false;
+    parsed.push(rows);
   }
   const same=(p,q)=>near(p[0],q[0]) && near(p[1],q[1]) && near(p[2],q[2]);
   const used=new Array(atoms.length).fill(false);
@@ -254,19 +261,9 @@ function operationsFitAtoms(atoms,operations){
     }
     return false;
   };
-  const fraction=t=>{ const [a,b]=String(t).split('/'); return b!==undefined ? Number(a)/Number(b) : Number(a); };
   for(const op of operations){
-    const rows=String(op).split(',');
-    if(rows.length!==3) return false;
-    const parsed=rows.map(expression=>{
-      const row=[0,0,0]; let shift=0;
-      for(const term of expression.replace(/\s/g,'').replace(/-/g,'+-').split('+').filter(Boolean)){
-        const symbol=term.match(/[xyz]/);
-        if(!symbol) shift+=fraction(term);
-        else{ const c=term.replace(symbol[0],''); row['xyz'.indexOf(symbol[0])]+=fraction(!c||c==='+'?'1':c==='-'?'-1':c); }
-      }
-      return {row,shift};
-    });
+    const parsed=parseOperation(op);
+    if(!parsed) return false;
     for(const atom of atoms){
       const xyz=[Number(atom.x),Number(atom.y),Number(atom.z)];
       const pos=parsed.map(({row,shift})=>row[0]*xyz[0]+row[1]*xyz[1]+row[2]*xyz[2]+shift);

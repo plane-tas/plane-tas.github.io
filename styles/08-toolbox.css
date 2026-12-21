@@ -184,8 +184,6 @@
   #cifGeneratorPanel .cif-lattice-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   #cifGeneratorPanel .cif-generator-source-row .cif-file-name{grid-column:1/-1;grid-row:2}
   #cifGeneratorPanel .cif-generator-source-row #cifLoadExisting{grid-column:1;grid-row:1}
-  #cifGeneratorPanel .cif-source-button-row{grid-template-columns:repeat(3,minmax(0,1fr))}
-  #cifGeneratorPanel .cif-source-button-row button{min-width:0;white-space:normal;overflow-wrap:anywhere}
   #cifGeneratorPanel .cif-output-tab{min-width:0;padding:calc(10px * var(--tas-density)) calc(5px * var(--tas-density));}
   #cifGeneratorPanel .cif-reflection-toolbar{gap:calc(8px * var(--tas-density)) calc(12px * var(--tas-density))}
   #cifGeneratorPanel .cif-preview-note{height:calc(300px * var(--tas-density));min-height:calc(240px * var(--tas-density));}

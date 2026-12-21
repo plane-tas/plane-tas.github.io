@@ -33,6 +33,13 @@ function parseLinear(expr){
   if(![...R,t].every(Number.isFinite))throw new Error(`Invalid symmetry expression: ${expr}`);
   return {R,t};
 }
+const identity=()=>({R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]});
+// "x,y,z" (a fourth part, the time reversal of an mCIF, is ignored) as {R,t};
+// null unless it is a proper or improper rotation with integer determinant ±1.
+function parseOperation(entry){
+  const p=String(entry).split(','); if(p.length<3) return null;
+  try{ const parts=p.slice(0,3).map(parseLinear); const R=parts.map(x=>x.R), t=parts.map(x=>x.t); return Math.abs(det(R))===1 ? {R,t} : null; }catch(_e){ return null; }
+}
 function parseSpatialOperations(source, fallback=[]){
   const doc=parseCifDocument(source);
   const names=['_space_group_symop_operation_xyz','_symmetry_equiv_pos_as_xyz'];
@@ -40,12 +47,8 @@ function parseSpatialOperations(source, fallback=[]){
   for(const loop of doc.loops){const name=names.find(n=>loop.tags.includes(n));if(name){entries=loop.rows.map(r=>r[name]);break;}}
   if(!entries.length){for(const name of names) if(doc.scalar[name]){entries=[doc.scalar[name]];break;}}
   if(!entries.length) entries=fallback.length?fallback:['x,y,z'];
-  const out=[];
-  for(const entry of entries){
-    const p=String(entry).split(','); if(p.length!==3)continue;
-    try{const parts=p.map(parseLinear);const R=parts.map(x=>x.R),t=parts.map(x=>x.t);if(Math.abs(det(R))!==1)continue;out.push({R,t});}catch(_e){}
-  }
-  if(!out.some(op=>op.R.every((r,i)=>r.every((x,j)=>x===(i===j?1:0)))&&op.t.every(x=>nearFrac(x,0)))) out.unshift({R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]});
+  const out=entries.filter(entry=>String(entry).split(',').length===3).map(parseOperation).filter(Boolean);
+  if(!out.some(op=>op.R.every((r,i)=>r.every((x,j)=>x===(i===j?1:0)))&&op.t.every(x=>nearFrac(x,0)))) out.unshift(identity());
   return out;
 }
 // Same rule as the magnetic-reflection calculator (rationalDenominator):
@@ -147,7 +150,7 @@ function catalogOps(sites,parentOps,N){
     }
   }
   // Always include identity, even when the CIF omits its operation loop.
-  if(!candidates.some(o=>o.parity===1&&o.R.every((r,i)=>r.every((x,j)=>near(x,i===j?1:0)))&&o.t.every(t=>nearFrac(t,0)))) candidates.unshift({R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0],parity:1});
+  if(!candidates.some(o=>o.parity===1&&o.R.every((r,i)=>r.every((x,j)=>near(x,i===j?1:0)))&&o.t.every(t=>nearFrac(t,0)))) candidates.unshift({...identity(),parity:1});
   return candidates;
 }
 // Keep the parent crystallographic symmetry separate from magnetic symmetry.
@@ -237,8 +240,7 @@ export function exportCommensurateMcif({source,structure,settings,individualSett
 // magnetic-group-name.js); none when it cannot be decided.  The file is read
 // back and compared with the sites before it is returned.
 function writeMagneticCell({sites:dedup,lattice,parentOps,N=[1,1,1],p1Only=false,nameGroup=null,comment='',kComment='',parentLines=[],kLines=[]}){
-  const ops=p1Only ? [{R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0],parity:1}] :
-    catalogOps(dedup,parentOps,N);
+  const ops=p1Only ? [{...identity(),parity:1}] : catalogOps(dedup,parentOps,N);
   const isP1=ops.length===1;
   let group=null;
   if(!isP1 && typeof nameGroup==='function'){
@@ -314,12 +316,10 @@ function writeMagneticCell({sites:dedup,lattice,parentOps,N=[1,1,1],p1Only=false
 export function exportMagneticCellMcif({source,lattice,atoms,p1Only=false,nameGroup=null}){
   const doc=parseCifDocument(source);
   const column=tag=>{ for(const loop of doc.loops){ const name=loop.tags.find(t=>t.toLowerCase()===tag); if(name) return loop.rows.map(r=>String(r[name])); } return []; };
-  const parse=entry=>{ const p=String(entry).split(','); if(p.length<3) return null;
-    try{ const parts=p.slice(0,3).map(parseLinear); const R=parts.map(x=>x.R), t=parts.map(x=>x.t); return Math.abs(det(R))===1 ? {R,t} : null; }catch(_e){ return null; } };
-  const base=column('_space_group_symop_magn_operation.xyz').map(parse).filter(Boolean);
-  const centering=column('_space_group_symop_magn_centering.xyz').map(parse).filter(Boolean);
-  if(!base.length) base.push({R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]});
-  if(!centering.length) centering.push({R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]});
+  const base=column('_space_group_symop_magn_operation.xyz').map(parseOperation).filter(Boolean);
+  const centering=column('_space_group_symop_magn_centering.xyz').map(parseOperation).filter(Boolean);
+  if(!base.length) base.push(identity());
+  if(!centering.length) centering.push(identity());
   const parentOps=[];
   for(const c of centering) for(const o of base) parentOps.push({R:o.R,t:o.t.map((v,i)=>wrap(v+c.t[i]))});
   const sites=[];

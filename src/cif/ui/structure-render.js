@@ -139,8 +139,7 @@ function renderCifStructureView(){
   const displayedAtoms=atoms.filter(fn.atomIsVisible);
   const selectedPositionSites=fn.selectedPositionSourceSiteIndices(source.structure);
   let highlighted=displayedAtoms.filter(atom=>
-    fn.selectedSpinContainsAtom(atom) || fn.selectedPositionContainsAtom(atom,selectedPositionSites) ||
-    fn.selectedAppearanceContainsAtom(atom));
+    fn.selectedSpinContainsAtom(atom) || fn.selectedPositionContainsAtom(atom,selectedPositionSites));
   if(!selectedPositionSites.size && fn.spinModeIsManual() && !fn.spinEditingIsIndividual(source.structure)){
     // The unmodified imported mCIF uses linked source rows even when Manual
     // is selected. Highlight just one representative of each chosen site.

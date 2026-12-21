@@ -5,8 +5,8 @@ export function installAtomTable(ctx){
     $
   }, state:cifState, fn}=ctx;
   Object.assign(fn,{
-    clearAppearanceRowSelection, makeMomentColorPicker, naturalStructureLabelCompare,
-    selectedAppearanceContainsAtom, setSpinEnabledForDisplayed, structureElements,
+    makeMomentColorPicker, naturalStructureLabelCompare,
+    setSpinEnabledForDisplayed, structureElements,
     structureSiteDisplayLabels, syncSpinTableBulkCheckbox, updateStructureAtomColorRows,
     syncAtomAppearanceCells, bindAtomAppearanceCells, scheduleAtomAppearanceSync,
     updateStructureAtomLegend
@@ -126,29 +126,6 @@ function structureSiteDisplayLabels(structure){
     labels.set(String(site.label),`${element}${number}`);
   }
   return labels;
-}
-cifState.selectedAppearanceRowKeys=new Set();
-function clearAppearanceRowSelection(){
-  if(!cifState.selectedAppearanceRowKeys.size)return;
-  cifState.selectedAppearanceRowKeys.clear();
-  document.querySelectorAll('#cifAtomColorRows .atoms-table-row').forEach(row=>row.classList.remove('atoms-row-selected'));
-  fn.renderCifStructureIfVisible();
-}
-function selectedAppearanceContainsAtom(atom){
-  return cifState.selectedAppearanceRowKeys.has(`element:${atom.element}`) ||
-    (fn.atomSiteKey(atom)!==null && cifState.selectedAppearanceRowKeys.has(fn.atomSiteKey(atom)));
-}
-function selectAppearanceRow(key,row,event={}){
-  if(event.shiftKey || event.ctrlKey || event.metaKey){
-    if(cifState.selectedAppearanceRowKeys.has(key))cifState.selectedAppearanceRowKeys.delete(key);
-    else cifState.selectedAppearanceRowKeys.add(key);
-  }else{
-    const selected=cifState.selectedAppearanceRowKeys.has(key);
-    cifState.selectedAppearanceRowKeys.clear();if(!selected)cifState.selectedAppearanceRowKeys.add(key);
-  }
-  document.querySelectorAll('#cifAtomColorRows .atoms-table-row').forEach(item=>
-    item.classList.toggle('atoms-row-selected',cifState.selectedAppearanceRowKeys.has(item.dataset.selectionKey)));
-  fn.renderCifStructureIfVisible();
 }
 // The atom rows of Cell & atoms also hold the display of each atom
 // (visible, size, colour). The settings stay keyed by the site of the

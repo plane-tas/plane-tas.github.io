@@ -6,7 +6,7 @@ export function installBondRules(ctx){
   }, state:cifState, fn}=ctx;
   Object.assign(fn,{
     addStructureBondRule, clearStructureBondSelection, copySelectedStructureBondRules,
-    defaultBondColor, readStructureBondRules, removeSelectedStructureBondRules,
+    readStructureBondRules, removeSelectedStructureBondRules,
     setAllStructureBondRulesVisible, structureSignature, syncStructureBondDisplayModeControls,
     syncStructureControlRows
   });

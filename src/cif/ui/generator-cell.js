@@ -24,7 +24,6 @@ function setCifGeneratedReady(ready){
 }
 
 function clearCifReflectionTable(message="No reflections available."){
-  cifState.lastGeneratedReflections=[];
   cifState.reflectionData=null;
   fn.renderCifReflectionTable?.();
   if($("cifDownloadTable")) $("cifDownloadTable").disabled=true;

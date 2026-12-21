@@ -10,11 +10,9 @@ export function installSpinTable(ctx){
   }, state:cifState, fn}=ctx;
   Object.assign(fn,{
     atomCrystalMoment, currentMomentSettings, defaultMomentSetting, individualSettingForAtom,
-    individualSpinCandidates, individualSpinDimensions, initialIndividualSpin, magneticCandidateSites,
-    mcifCrystalAxisToCartesian, momentKey, resolveIndividualSpin, spinEditingIsIndividual,
+    individualSpinCandidates, individualSpinDimensions, mcifCrystalAxisToCartesian, momentKey, resolveIndividualSpin, spinEditingIsIndividual,
     spinTableFilteredSites, updateMagneticMomentRows,
-    spinEditingIsIncommensurate, incommensurateSpinCandidates, defaultIncommensurateSetting,
-    spinCandidates, initialSpinSetting, incommensurateSettingForAtom, fillIncommensurateHelix,
+    spinEditingIsIncommensurate, spinCandidates, initialSpinSetting, incommensurateSettingForAtom, fillIncommensurateHelix,
     spinModeIsManual, magneticGroupEditable, dropDerivedIndividualSpins
   });
 

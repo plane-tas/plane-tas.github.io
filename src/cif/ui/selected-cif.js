@@ -302,7 +302,6 @@ function loadCifText(text,fileName="generated_structure.cif",{persist=true,newFi
   cifState.importedMagneticEditMode=false;
   cifState.restoredMomentStructureType=null;
   cifState.structureModifyLocked=false;
-  cifState.importedOriginalQ=importedQ.map(q=>({...q}));
   cifState.modifiedMagneticDraft=null;
   // CIF and mCIF share a single filename entry.
   fn.invalidateGeneratedMcif();
