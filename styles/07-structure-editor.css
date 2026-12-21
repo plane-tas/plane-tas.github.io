@@ -376,9 +376,10 @@
   margin-top:calc(5px * var(--tas-density));
 }
 /* Structure editor: System precedes No. and filters the existing 230 space groups.
-   The Space group selector retains enough width for Hermann-Mauguin symbols. */
+   The Space group selector retains enough width for Hermann-Mauguin symbols;
+   Origin (choice 1 or 2) follows it. */
 #structurePanel .cif-space-group-picker{
-  grid-template-columns:minmax(0,1.1fr) minmax(0,.56fr) minmax(0,1.75fr);
+  grid-template-columns:minmax(0,1.1fr) minmax(0,.56fr) minmax(0,1.75fr) minmax(0,.5fr);
   gap:calc(8px * var(--tas-density));
 }
 #structurePanel .cif-space-group-picker label{min-width:0}
@@ -387,12 +388,11 @@
   min-width:0;width:100%;max-width:100%;box-sizing:border-box;
 }
 /* The narrower layout keeps System immediately to the left of No. while
-   moving the full space-group symbol to its own line for readability. */
+   moving the space-group symbol and Origin to their own line for readability. */
 @media(max-width:520px){
   #structurePanel .cif-space-group-picker{
     grid-template-columns:minmax(0,1.6fr) minmax(0,.8fr);
   }
-  #structurePanel .cif-space-group-picker > label:last-child{grid-column:1/-1}
 }
 /* Do not show an mCIF future-support notice for ordinary CIF output,
    including on the first paint before scripts initialize. */

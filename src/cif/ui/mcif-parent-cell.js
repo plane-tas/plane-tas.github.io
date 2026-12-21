@@ -1,6 +1,7 @@
 // Parent crystallographic cell reconstruction for imported mCIF files.
 // Part of the CIF/Structure UI (see ../cif-ui.js for how the parts are wired).
 import {parentIndexingFromMcif} from '../../magnetic/magnetic-reflections.js';
+import {parseSymmetryComponent} from '../cif-symmetry.js';
 
 export function installMcifParentCell(ctx){
   const {deps:{
@@ -163,21 +164,12 @@ function originalParentSpaceGroup(text){
     name:value('_parent_space_group.name_h-m_alt','_parent_space_group_name_h-m_alt')||''
   };
 }
-// An operation string "x,y,z" as three rows {row,shift} (x' = row·xyz + shift),
-// or null when it does not have three parts.
-function parseOperation(op){
-  const fraction=t=>{ const [a,b]=String(t).split('/'); return b!==undefined ? Number(a)/Number(b) : Number(a); };
+// An operation string "x,y,z" as three rows {row,shift,terms}
+// (x' = row·xyz + shift), or null when it cannot be read.
+function parseOperationRows(op){
   const rows=String(op).split(',');
   if(rows.length!==3) return null;
-  return rows.map(expression=>{
-    const row=[0,0,0]; let shift=0;
-    for(const term of expression.replace(/\s/g,'').replace(/-/g,'+-').split('+').filter(Boolean)){
-      const symbol=term.match(/[xyz]/);
-      if(!symbol) shift+=fraction(term);
-      else{ const c=term.replace(symbol[0],''); row['xyz'.indexOf(symbol[0])]+=fraction(!c||c==='+'?'1':c==='-'?'-1':c); }
-    }
-    return {row,shift};
-  });
+  try{ return rows.map(parseSymmetryComponent); }catch(_e){ return null; }
 }
 // The magnetic P1 export lists *all* sites. Before using parent symmetry in
 // the editable nuclear cell, collapse those expanded sites into true orbits.
@@ -190,7 +182,7 @@ function sitesReproduceAtoms(sites,operations,atoms){
   const near=(a,b)=>Math.abs(wrap(a-b+0.5)-0.5)<1e-3;
   const parsed=[];
   for(const op of operations){
-    const rows=parseOperation(op);
+    const rows=parseOperationRows(op);
     if(!rows) return false;
     parsed.push(rows);
   }
@@ -262,7 +254,7 @@ function operationsFitAtoms(atoms,operations){
     return false;
   };
   for(const op of operations){
-    const parsed=parseOperation(op);
+    const parsed=parseOperationRows(op);
     if(!parsed) return false;
     for(const atom of atoms){
       const xyz=[Number(atom.x),Number(atom.y),Number(atom.z)];
@@ -276,18 +268,11 @@ function parentSiteOrbitRepresentatives(atoms,operations){
   if(!Array.isArray(atoms)||!atoms.length)return [];
   if(atoms.length>3000 || !Array.isArray(operations)||operations.length>192) return null;
   const wrap=v=>((v%1)+1)%1;
-  const parseFraction=s=>{const [a,b]=String(s).split('/');return b!==undefined?Number(a)/Number(b):Number(a);};
+  // Summed in the order the terms are written; NaN when it cannot be read.
   const transform=(expression,xyz)=>{
     let result=0;
-    for(const term of String(expression).replace(/\s/g,'').replace(/-/g,'+-').split('+').filter(Boolean)){
-      const symbol=term.match(/[xyz]/);
-      if(!symbol)result+=parseFraction(term);
-      else{
-        const idx='xyz'.indexOf(symbol[0]);
-        const c=term.replace(symbol[0],'');
-        result+=parseFraction(!c||c==='+'?'1':c==='-'?'-1':c)*xyz[idx];
-      }
-    }
+    try{ for(const {axis,value} of parseSymmetryComponent(expression).terms) result+=axis<0 ? value : value*xyz[axis]; }
+    catch(_e){ return NaN; }
     return wrap(result);
   };
   const orbits=[];
@@ -324,8 +309,10 @@ function crystallographicStructureFromMcif(parsed,text){
   // axis choice), the operations of the table are not symmetries of its
   // atoms: P1 is then the calculation basis (every atom listed), never a
   // structure rebuilt with operations that do not fit.
-  const fits=!!sg && operationsFitAtoms(nuclear.atoms,sg.operations);
-  const operations=fits ? sg.operations : ['x,y,z'];
+  // Origin choice 2 of the table is tried as well.
+  const fitting=sg && [sg.operations,sg.origin2?.operations].find(ops=>ops && operationsFitAtoms(nuclear.atoms,ops));
+  const fits=!!fitting;
+  const operations=fits ? fitting : ['x,y,z'];
   const sites=parentSiteOrbitRepresentatives(nuclear.atoms,operations);
   if(!sites?.length)return null;
   return {...nuclear,spaceGroupNumber:fits?sg.number:1,spaceGroup:fits?(parent.name||sg.hm):'P1 (calculation basis only)',

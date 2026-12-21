@@ -1,6 +1,7 @@
 // Per-site atom colours, sizes and visibility, and the structure passed to the viewer.
 // Part of the CIF/Structure UI (see ../cif-ui.js for how the parts are wired).
 import {parentIndexingFromMcif} from '../../magnetic/magnetic-reflections.js';
+import {parseSymmetryComponent} from '../cif-symmetry.js';
 
 export function installAtomAppearance(ctx){
   const {deps:{
@@ -20,20 +21,11 @@ const appearanceOrbitCache=new WeakMap();
 function applyParentSymmetryOperation(operation,xyz){
   const parts=String(operation).split(',');
   if(parts.length!==3)return null;
-  const fraction=t=>{
-    if(t==='-'||t==='+')return t==='-'?-1:1;
-    if(!t)return 1;
-    const bits=t.split('/');
-    const result=bits.length===2?Number(bits[0])/Number(bits[1]):Number(t);
-    return Number.isFinite(result)?result:NaN;
-  };
   return parts.map(expr=>{
+    // Summed in the order the terms are written; NaN when it cannot be read.
     let value=0;
-    for(const term of String(expr).replace(/\s/g,'').replace(/-/g,'+-').split('+').filter(Boolean)){
-      const m=term.match(/[xyz]/i);
-      if(m) value+=fraction(term.replace(m[0],''))*xyz['xyz'.indexOf(m[0].toLowerCase())];
-      else value+=fraction(term);
-    }
+    try{ for(const {axis,value:v} of parseSymmetryComponent(expr).terms) value+=axis<0 ? v : v*xyz[axis]; }
+    catch(_e){ return NaN; }
     return ((value%1)+1)%1;
   });
 }
@@ -89,13 +81,13 @@ function fileAppearanceOrbits(structure){
   appearanceOrbitCache.set(selected,metadata);
   return metadata;
 }
-function atomSiteKey(atom){
+function appearanceKeyOf(atom){
   const index=Number(atom?.appearanceSiteIndex??atom?.sourceSiteIndex);
   if(typeof atom?.appearanceSiteKey==='string') return atom.appearanceSiteKey;
   return Number.isInteger(index)&&index>=0 ? `site:${index}` : null;
 }
 function atomDisplayColor(atom){
-  const key=atomSiteKey(atom);
+  const key=appearanceKeyOf(atom);
   return (key&&cifState.atomSiteColors.get(key)) || fn.elementColor(atom.element);
 }
 // Complementary hue for the selection ring, calculated from the SAME displayed
@@ -120,11 +112,11 @@ function complementaryAtomOutlineColor(color){
   return fn.hslToHex(hue,saturation*100,lightness*100);
 }
 function atomDisplaySize(atom){
-  const key=atomSiteKey(atom);
+  const key=appearanceKeyOf(atom);
   return key&&cifState.atomSiteSizes.has(key) ? cifState.atomSiteSizes.get(key) : elementRadius(atom.element);
 }
 function atomIsVisible(atom){
-  const key=atomSiteKey(atom);
+  const key=appearanceKeyOf(atom);
   return cifState.structureAtomVisibility.get(String(atom.element))!==false && !(key&&cifState.atomSiteVisibility.get(key)===false);
 }
 function defaultElementRadius(_element){

@@ -17,42 +17,51 @@ export function cifSymRationalNumber(raw){
   return Number(s);
 }
 
-export function cifSymmetryLinearMatrix(op){
+// Determinant of a 3x3 matrix.
+export const determinant3=M=>M[0][0]*(M[1][1]*M[2][2]-M[1][2]*M[2][1])-M[0][1]*(M[1][0]*M[2][2]-M[1][2]*M[2][0])+M[0][2]*(M[1][0]*M[2][1]-M[1][1]*M[2][0]);
+
+// One component of a symmetry operation ("-y+1/2") as
+// {row:[cx,cy,cz], shift, terms}: the image is row·(x,y,z) + shift.  terms
+// lists the same terms in the order they are written ({axis,value}; axis -1
+// for a number), for callers that sum them in that order.  Every reader of
+// "x,y,z" operations uses this one parser.  A number may carry a trailing
+// 't' ('2/3t', the centring translations written by some programs).
+export function parseSymmetryComponent(expr){
+  let s=String(expr??"").trim().toLowerCase().replace(/\s+/g,"").replace(/[−–—]/g,"-");
+  s=s.replace(/-/g,"+-");
+  if(s.startsWith("+")) s=s.slice(1);
+  const row=[0,0,0], terms=[];
+  let shift=0;
+  for(const raw of s.split("+").filter(Boolean)){
+    const m=raw.match(/[xyz]/);
+    const value=cifSymRationalNumber(m ? raw.replace(m[0],"") : raw.replace(/(\d)t$/,"$1"));
+    if(!Number.isFinite(value)) throw new Error(`Unsupported CIF symmetry term: ${raw}`);
+    const axis=m ? "xyz".indexOf(m[0]) : -1;
+    if(m) row[axis]+=value; else shift+=value;
+    terms.push({axis,value});
+  }
+  return {row,shift,terms};
+}
+
+// The three components of "x,y,z"; a fourth part (the time reversal of an
+// mCIF operation) is ignored when extra is true.
+function symmetryComponents(op,extra=false){
   const parts=String(op||"").split(",");
-  if(parts.length!==3) throw new Error(`Unsupported symmetry operation: ${op}`);
-  return parts.map(expr=>{
-    let s=String(expr).toLowerCase().replace(/\s+/g,"").replace(/−/g,"-");
-    s=s.replace(/-/g,"+-");
-    if(s.startsWith("+")) s=s.slice(1);
-    const row=[0,0,0];
-    for(const term of s.split("+").filter(Boolean)){
-      const m=term.match(/[xyz]/);
-      if(!m) continue; // translation part
-      const idx={x:0,y:1,z:2}[m[0]];
-      const coeff=cifSymRationalNumber(term.replace(m[0],""));
-      if(!Number.isFinite(coeff)) throw new Error(`Unsupported symmetry term: ${term}`);
-      row[idx]+=coeff;
-    }
-    return row;
-  });
+  if(extra ? parts.length<3 : parts.length!==3) throw new Error(`Unsupported symmetry operation: ${op}`);
+  return parts.slice(0,3).map(parseSymmetryComponent);
+}
+// "x,y,z" as {R,t}: the image of r is R·r + t.
+export function parseSymmetryOperation(op,{extra=false}={}){
+  const parts=symmetryComponents(op,extra);
+  return {R:parts.map(part=>part.row),t:parts.map(part=>part.shift)};
+}
+
+export function cifSymmetryLinearMatrix(op){
+  return symmetryComponents(op).map(part=>part.row);
 }
 
 export function cifSymmetryTranslation(op){
-  const parts=String(op||"").split(",");
-  if(parts.length!==3) throw new Error(`Unsupported symmetry operation: ${op}`);
-  return parts.map(expr=>{
-    let s=String(expr).toLowerCase().replace(/\s+/g,"").replace(/−/g,"-");
-    s=s.replace(/-/g,"+-");
-    if(s.startsWith("+")) s=s.slice(1);
-    let t=0;
-    for(const term of s.split("+").filter(Boolean)){
-      if(/[xyz]/.test(term)) continue;
-      const v=cifSymRationalNumber(term);
-      if(!Number.isFinite(v)) throw new Error(`Unsupported symmetry term: ${term}`);
-      t+=v;
-    }
-    return t;
-  });
+  return symmetryComponents(op).map(part=>part.shift);
 }
 
 // True when every operation maps the atom set onto itself (same element and

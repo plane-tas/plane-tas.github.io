@@ -2,6 +2,7 @@
 // Natural-element bound coherent neutron scattering lengths are based on the
 // NIST/NCNR table: https://www.ncnr.nist.gov/resources/n-lengths/list.html
 // Units: fm.  Complex values include the absorptive imaginary component.
+import {cifSymRationalNumber, parseSymmetryComponent} from './cif-symmetry.js';
 
 const TWO_PI=2*Math.PI;
 const EIGHT_PI2=8*Math.PI*Math.PI;
@@ -199,38 +200,11 @@ function wrap01(x){
   return y;
 }
 
-function rationalNumber(s){
-  s=String(s).replace(/\*/g,'').trim();
-  if(!s || s==='+') return 1;
-  if(s==='-') return -1;
-  if(s.startsWith('/')) return 1/Number(s.slice(1));
-  if(s.startsWith('+/')) return 1/Number(s.slice(2));
-  if(s.startsWith('-/')) return -1/Number(s.slice(2));
-  if(s.includes('/')){
-    const p=s.split('/');
-    if(p.length===2){ const a=Number(p[0]),b=Number(p[1]); return a/b; }
-  }
-  return Number(s);
-}
-
 function evalSymComponent(expr,xyz){
-  let s=String(expr??'').trim().toLowerCase().replace(/\s+/g,'').replace(/[−–—]/g,'-');
-  if(!s) throw new Error('Empty symmetry-operation component.');
-  // Convert subtraction into additive signed terms without altering exponents.
-  s=s.replace(/-/g,'+-');
-  if(s.startsWith('+')) s=s.slice(1);
+  if(!String(expr??'').trim()) throw new Error('Empty symmetry-operation component.');
+  // Summed in the order the terms are written.
   let out=0;
-  for(const raw of s.split('+').filter(Boolean)){
-    const m=raw.match(/[xyz]/);
-    // A translation may carry a trailing 't' (e.g. '2/3t' for the centring
-    // translations written by some programs): the number is the translation.
-    if(!m){ const c=rationalNumber(raw.replace(/(\d)t$/,'$1')); if(!Number.isFinite(c)) throw new Error(`Unsupported CIF symmetry term: ${raw}`); out+=c; continue; }
-    const v=m[0], idx={x:0,y:1,z:2}[v];
-    let coeffText=raw.replace(v,'');
-    const coeff=rationalNumber(coeffText);
-    if(!Number.isFinite(coeff)) throw new Error(`Unsupported CIF symmetry term: ${raw}`);
-    out+=coeff*xyz[idx];
-  }
+  for(const {axis,value} of parseSymmetryComponent(expr).terms) out+=axis<0 ? value : value*xyz[axis];
   return out;
 }
 
@@ -277,7 +251,7 @@ function hasSymmetryOperations(doc){
 // Operations for a CIF without a symmetry-operation loop, from its space-group
 // symbol, only when the setting is certain: the Hall symbol, or the
 // Hermann-Mauguin symbol of the standard setting (short or full).  Groups with
-// two origin choices need ':1' in the symbol (the table is origin choice 1);
+// two origin choices need ':1' or ':2' in the symbol;
 // R groups need hexagonal axes.  Returns {ops,label}, {error} or null.
 function standardOperationsForCif(doc){
   if(!SPACE_GROUPS.length) return null;
@@ -289,12 +263,18 @@ function standardOperationsForCif(doc){
   const label=hm||hall;
   if(!label) return null;
   let g=null;
-  if(hall) g=SPACE_GROUPS.find(sg=>norm(sg.hall)===norm(hall)) || null;
+  const second=sg=>({...sg,...sg.origin2});
+  if(hall){
+    g=SPACE_GROUPS.find(sg=>norm(sg.hall)===norm(hall)) || null;
+    const other=!g && SPACE_GROUPS.find(sg=>sg.origin2 && norm(sg.origin2.hall)===norm(hall));
+    if(other) g=second(other);
+  }
   if(!g && hm){
     const key=norm(hm), base=key.replace(/:.*$/,''), suffix=(key.match(/:(.*)$/)||[])[1]||'';
     for(const sg of SPACE_GROUPS){
       const x=norm(sg.xhm), xs=(x.match(/:(.*)$/)||[])[1]||'';
       if(base!==norm(sg.hm) && base!==x.replace(/:.*$/,'')) continue;
+      if(xs==='1' && suffix==='2' && sg.origin2){ g=second(sg); break; }
       if(xs==='1' && suffix!=='1') return {error:`space group ${label} has two origin choices and the CIF does not say which one it uses`};
       if(xs==='h' && suffix && suffix!=='h') return {error:`space group ${label} is given on rhombohedral axes`};
       if(xs!=='1' && xs!=='h' && suffix) return null;
@@ -395,13 +375,13 @@ function parseLinearCombination(expr,variables){
   for(const raw of s.split('+').filter(Boolean)){
     const hit=ordered.find(v=>raw.includes(v));
     if(!hit){
-      const c=rationalNumber(raw);
+      const c=cifSymRationalNumber(raw);
       if(!Number.isFinite(c)) throw new Error(`Unsupported linear term: ${raw}`);
       constant+=c;
       continue;
     }
     const coeffText=raw.replace(hit,'');
-    const coeff=rationalNumber(coeffText);
+    const coeff=cifSymRationalNumber(coeffText);
     if(!Number.isFinite(coeff)) throw new Error(`Unsupported linear term: ${raw}`);
     coeffs[hit]+=coeff;
   }

@@ -2,43 +2,24 @@
 // parent crystallographic space group, determine the retained magnetic group.
 import {parseCifDocument, parseCifStructure} from './cif-structure.js';
 import {collinearSignAmbiguous, modulatedMoment, symmetryPhaseShift} from '../magnetic/magnetic-reflections.js';
-import {cross, dot} from '../core/tas-core.js';
+import {cross, dot, matVec} from '../core/tas-core.js';
+import {determinant3, parseSymmetryOperation} from './cif-symmetry.js';
 
-const wrap=x=>((x%1)+1)%1;
+const wrapCell=x=>((x%1)+1)%1;
 // Identity of an expanded atom that does not depend on the order in which a
 // symmetry expansion lists the atoms: element and position in the cell.
 export function atomSiteKey(atom){
-  const w=v=>{let x=wrap(Number(v)); if(x>1-5e-5) x=0; return x.toFixed(4);};
+  const w=v=>{let x=wrapCell(Number(v)); if(x>1-5e-5) x=0; return x.toFixed(4);};
   return `${atom?.element||''}@${w(atom?.x)},${w(atom?.y)},${w(atom?.z)}`;
 }
 const near=(a,b,tol=2e-5)=>Math.abs(a-b)<=tol;
-const nearFrac=(a,b,tol=2e-5)=>Math.abs(wrap(a-b+0.5)-0.5)<=tol;
-const det=R=>R[0][0]*(R[1][1]*R[2][2]-R[1][2]*R[2][1])-R[0][1]*(R[1][0]*R[2][2]-R[1][2]*R[2][0])+R[0][2]*(R[1][0]*R[2][1]-R[1][1]*R[2][0]);
-const matVec=(R,v)=>R.map(r=>r.reduce((s,a,j)=>s+a*v[j],0));
-const clean=n=>Math.abs(n)<1e-10?0:Number(n.toFixed(9));
-function parseNumber(raw){
-  const str=String(raw??'').trim();
-  const parts=str.split('/');
-  if(parts.length===2)return Number(parts[0])/Number(parts[1]);
-  return Number(str);
-}
-function parseLinear(expr){
-  const R=[0,0,0]; let t=0;
-  const terms=String(expr).toLowerCase().replace(/\s/g,'').replace(/[−–—]/g,'-').replace(/-/g,'+-').replace(/^\+/,'').split('+').filter(Boolean);
-  for(const term of terms){
-    const m=term.match(/[xyz]/);
-    if(m){const i='xyz'.indexOf(m[0]);const c=term.replace(m[0],''); R[i]+=c===''?1:c==='-'?-1:parseNumber(c);}
-    else t+=parseNumber(term.replace(/(\d)t$/,'$1'));   // '2/3t': a translation written with a trailing t
-  }
-  if(![...R,t].every(Number.isFinite))throw new Error(`Invalid symmetry expression: ${expr}`);
-  return {R,t};
-}
-const identity=()=>({R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]});
+const nearFrac=(a,b,tol=2e-5)=>Math.abs(wrapCell(a-b+0.5)-0.5)<=tol;
+const round9=n=>Math.abs(n)<1e-10?0:Number(n.toFixed(9));
+const identityOperation=()=>({R:[[1,0,0],[0,1,0],[0,0,1]],t:[0,0,0]});
 // "x,y,z" (a fourth part, the time reversal of an mCIF, is ignored) as {R,t};
 // null unless it is a proper or improper rotation with integer determinant ±1.
-function parseOperation(entry){
-  const p=String(entry).split(','); if(p.length<3) return null;
-  try{ const parts=p.slice(0,3).map(parseLinear); const R=parts.map(x=>x.R), t=parts.map(x=>x.t); return Math.abs(det(R))===1 ? {R,t} : null; }catch(_e){ return null; }
+function parseSpatialOperation(entry){
+  try{ const op=parseSymmetryOperation(entry,{extra:true}); return Math.abs(determinant3(op.R))===1 ? op : null; }catch(_e){ return null; }
 }
 function parseSpatialOperations(source, fallback=[]){
   const doc=parseCifDocument(source);
@@ -47,8 +28,8 @@ function parseSpatialOperations(source, fallback=[]){
   for(const loop of doc.loops){const name=names.find(n=>loop.tags.includes(n));if(name){entries=loop.rows.map(r=>r[name]);break;}}
   if(!entries.length){for(const name of names) if(doc.scalar[name]){entries=[doc.scalar[name]];break;}}
   if(!entries.length) entries=fallback.length?fallback:['x,y,z'];
-  const out=entries.filter(entry=>String(entry).split(',').length===3).map(parseOperation).filter(Boolean);
-  if(!out.some(op=>op.R.every((r,i)=>r.every((x,j)=>x===(i===j?1:0)))&&op.t.every(x=>nearFrac(x,0)))) out.unshift(identity());
+  const out=entries.filter(entry=>String(entry).split(',').length===3).map(parseSpatialOperation).filter(Boolean);
+  if(!out.some(op=>op.R.every((r,i)=>r.every((x,j)=>x===(i===j?1:0)))&&op.t.every(x=>nearFrac(x,0)))) out.unshift(identityOperation());
   return out;
 }
 // Same rule as the magnetic-reflection calculator (rationalDenominator):
@@ -65,12 +46,12 @@ export function rationalApprox(q,maxDenom=24,tol=1e-6){
 // Data values (cell, coordinates, occupancy, moments) must be plain decimals:
 // CIF readers such as VESTA do not evaluate "13/100" and would read 13.
 function dec(x){
-  const n=clean(Number(x));
+  const n=round9(Number(x));
   return String(Number(n.toFixed(8)));
 }
 // Rational form, only for symmetry-operation strings and the k vector.
 function fmt(x){
-  const n=clean(x);
+  const n=round9(x);
   for(let d=1;d<=192;d++){const p=Math.round(n*d);if(Math.abs(n-p/d)<1e-8)return d===1?String(p):`${p}/${d}`;}
   return String(n);
 }
@@ -78,7 +59,7 @@ function opText(op){
   const expr=op.R.map((row,i)=>{
     let s='';
     row.forEach((c,j)=>{if(Math.abs(c)<1e-10)return;const tok=`${Math.abs(c)===1?'':fmt(Math.abs(c))}${'xyz'[j]}`;s+=(c<0?'-':s?'+':'')+tok;});
-    const shift=wrap(op.t[i]);
+    const shift=wrapCell(op.t[i]);
     if(Math.abs(shift)>1e-9)s+=(s?'+':'')+fmt(shift);
     return s||'0';
   });
@@ -94,14 +75,14 @@ const GRID=500;
 function siteIndex(sites){
   const map=new Map();
   sites.forEach((s,i)=>{
-    const k=s.pos.map(v=>Math.floor(wrap(v)*GRID)%GRID).join(',');
+    const k=s.pos.map(v=>Math.floor(wrapCell(v)*GRID)%GRID).join(',');
     if(!map.has(k)) map.set(k,[]);
     map.get(k).push(i);
   });
   return map;
 }
 function findIndexed(sites,index,pos,element,occ){
-  const c=pos.map(v=>Math.floor(wrap(v)*GRID)%GRID);
+  const c=pos.map(v=>Math.floor(wrapCell(v)*GRID)%GRID);
   for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) for(let k=-1;k<=1;k++){
     const list=index.get(`${(c[0]+i+GRID)%GRID},${(c[1]+j+GRID)%GRID},${(c[2]+k+GRID)%GRID}`);
     if(!list) continue;
@@ -110,9 +91,9 @@ function findIndexed(sites,index,pos,element,occ){
   return -1;
 }
 function validOperation(sites,op,index){
-  const factor=op.parity*det(op.R);
+  const factor=op.parity*determinant3(op.R);
   for(const s of sites){
-    const to=matVec(op.R,s.pos).map((v,i)=>wrap(v+op.t[i]));
+    const to=matVec(op.R,s.pos).map((v,i)=>wrapCell(v+op.t[i]));
     const idx=index ? findIndexed(sites,index,to,s.element,s.occupancy) : findSite(sites,to,s.element,s.occupancy);
     if(idx<0 || !spinMatch(matVec(op.R,s.moment).map(x=>x*factor),sites[idx].moment))return false;
   }
@@ -141,7 +122,7 @@ function catalogOps(sites,parentOps,N){
     for(const match of sites){
       if(match.element!==seed.element || !near(match.occupancy,seed.occupancy,1e-5))continue;
       const Rpos=matVec(R,seed.pos);
-      const t=match.pos.map((v,i)=>wrap(v-Rpos[i]));
+      const t=match.pos.map((v,i)=>wrapCell(v-Rpos[i]));
       for(const parity of [1,-1]){
         const op={R,t,parity};const key=R.flat().join(',')+';'+t.map(x=>Math.round(x*1e7)).join(',')+';'+parity;
         if(unique.has(key))continue; unique.add(key);
@@ -150,7 +131,7 @@ function catalogOps(sites,parentOps,N){
     }
   }
   // Always include identity, even when the CIF omits its operation loop.
-  if(!candidates.some(o=>o.parity===1&&o.R.every((r,i)=>r.every((x,j)=>near(x,i===j?1:0)))&&o.t.every(t=>nearFrac(t,0)))) candidates.unshift({...identity(),parity:1});
+  if(!candidates.some(o=>o.parity===1&&o.R.every((r,i)=>r.every((x,j)=>near(x,i===j?1:0)))&&o.t.every(t=>nearFrac(t,0)))) candidates.unshift({...identityOperation(),parity:1});
   return candidates;
 }
 // Keep the parent crystallographic symmetry separate from magnetic symmetry.
@@ -171,7 +152,7 @@ function nuclearOperationsFromMagnetic(ops){
   // the nuclear arrangement in the enlarged child-cell coordinates.
   const unique=new Map();
   for(const op of ops){
-    const key=op.R.flat().join(',')+';'+op.t.map(v=>Math.round(wrap(v)*1e8)).join(',');
+    const key=op.R.flat().join(',')+';'+op.t.map(v=>Math.round(wrapCell(v)*1e8)).join(',');
     if(!unique.has(key)) unique.set(key,opText({...op,parity:1}).split(',').slice(0,3).join(','));
   }
   return [...unique.values()];
@@ -196,7 +177,7 @@ export function exportCommensurateMcif({source,structure,settings,individualSett
       if(individualSettings && !individual) throw new Error(`No spin for atom ${atomIndex} in cell (${ix},${iy},${iz}).`);
       const setting=individualSettings ? individual : (settings[atom.sourceSiteIndex]||{enabled:false,mx:0,my:0,mz:0});
       const pos0=[atom.x+ix,atom.y+iy,atom.z+iz];
-      const pos=pos0.map((v,i)=>wrap(v/N[i]));
+      const pos=pos0.map((v,i)=>wrapCell(v/N[i]));
       let moment=setting.enabled?[setting.mx,setting.my,setting.mz].map(Number):[0,0,0];
       if(moment.some(v=>!Number.isFinite(v)))throw new Error(`Invalid moment for ${atom.sourceLabel}.`);
       if(setting.enabled && !individualSettings){
@@ -240,7 +221,7 @@ export function exportCommensurateMcif({source,structure,settings,individualSett
 // magnetic-group-name.js); none when it cannot be decided.  The file is read
 // back and compared with the sites before it is returned.
 function writeMagneticCell({sites:dedup,lattice,parentOps,N=[1,1,1],p1Only=false,nameGroup=null,comment='',kComment='',parentLines=[],kLines=[]}){
-  const ops=p1Only ? [{...identity(),parity:1}] : catalogOps(dedup,parentOps,N);
+  const ops=p1Only ? [{...identityOperation(),parity:1}] : catalogOps(dedup,parentOps,N);
   const isP1=ops.length===1;
   let group=null;
   if(!isP1 && typeof nameGroup==='function'){
@@ -250,7 +231,7 @@ function writeMagneticCell({sites:dedup,lattice,parentOps,N=[1,1,1],p1Only=false
   for(let i=0;i<dedup.length;i++){
     if(seen.has(i))continue;
     const site=dedup[i];reps.push(site);
-    for(const op of ops){const pos=matVec(op.R,site.pos).map((v,j)=>wrap(v+op.t[j]));const k=findSite(dedup,pos,site.element,site.occupancy);if(k>=0)seen.add(k);}
+    for(const op of ops){const pos=matVec(op.R,site.pos).map((v,j)=>wrapCell(v+op.t[j]));const k=findSite(dedup,pos,site.element,site.occupancy);if(k>=0)seen.add(k);}
   }
   const nuclearOperations=nuclearOperationsFromMagnetic(ops);
   // CIF2 header and MAGNDATA-style layout so that FullProf (mCIF_to_PCR),
@@ -316,15 +297,15 @@ function writeMagneticCell({sites:dedup,lattice,parentOps,N=[1,1,1],p1Only=false
 export function exportMagneticCellMcif({source,lattice,atoms,p1Only=false,nameGroup=null}){
   const doc=parseCifDocument(source);
   const column=tag=>{ for(const loop of doc.loops){ const name=loop.tags.find(t=>t.toLowerCase()===tag); if(name) return loop.rows.map(r=>String(r[name])); } return []; };
-  const base=column('_space_group_symop_magn_operation.xyz').map(parseOperation).filter(Boolean);
-  const centering=column('_space_group_symop_magn_centering.xyz').map(parseOperation).filter(Boolean);
-  if(!base.length) base.push(identity());
-  if(!centering.length) centering.push(identity());
+  const base=column('_space_group_symop_magn_operation.xyz').map(parseSpatialOperation).filter(Boolean);
+  const centering=column('_space_group_symop_magn_centering.xyz').map(parseSpatialOperation).filter(Boolean);
+  if(!base.length) base.push(identityOperation());
+  if(!centering.length) centering.push(identityOperation());
   const parentOps=[];
-  for(const c of centering) for(const o of base) parentOps.push({R:o.R,t:o.t.map((v,i)=>wrap(v+c.t[i]))});
+  for(const c of centering) for(const o of base) parentOps.push({R:o.R,t:o.t.map((v,i)=>wrapCell(v+c.t[i]))});
   const sites=[];
   for(const atom of atoms){
-    const s={pos:[atom.x,atom.y,atom.z].map(wrap),element:atom.element,occupancy:atom.occupancy,Biso:Number(atom.Biso)||0,
+    const s={pos:[atom.x,atom.y,atom.z].map(wrapCell),element:atom.element,occupancy:atom.occupancy,Biso:Number(atom.Biso)||0,
       Uaniso:atom.Uaniso||null,moment:atom.moment.map(Number),sourceLabel:atom.sourceLabel};
     if(s.moment.some(v=>!Number.isFinite(v))) throw new Error(`Invalid moment for ${atom.sourceLabel}.`);
     if(findSite(sites,s.pos,s.element,s.occupancy)<0) sites.push(s);

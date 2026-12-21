@@ -18,15 +18,15 @@
 //
 // Operations: {R (3x3 integers in the basis of the cell), t (fractional),
 // parity (+1, or -1 with time reversal)}, x' = R x + t.
+import {determinant3, parseSymmetryOperation} from './cif-symmetry.js';
 
 const EPS=1e-5;
 const mul=(A,B)=>A.map(r=>[0,1,2].map(j=>r[0]*B[0][j]+r[1]*B[1][j]+r[2]*B[2][j]));
 const mv=(A,v)=>A.map(r=>r[0]*v[0]+r[1]*v[1]+r[2]*v[2]);
-const det=M=>M[0][0]*(M[1][1]*M[2][2]-M[1][2]*M[2][1])-M[0][1]*(M[1][0]*M[2][2]-M[1][2]*M[2][0])+M[0][2]*(M[1][0]*M[2][1]-M[1][1]*M[2][0]);
 const adj=M=>[[M[1][1]*M[2][2]-M[1][2]*M[2][1],M[0][2]*M[2][1]-M[0][1]*M[2][2],M[0][1]*M[1][2]-M[0][2]*M[1][1]],
   [M[1][2]*M[2][0]-M[1][0]*M[2][2],M[0][0]*M[2][2]-M[0][2]*M[2][0],M[0][2]*M[1][0]-M[0][0]*M[1][2]],
   [M[1][0]*M[2][1]-M[1][1]*M[2][0],M[0][1]*M[2][0]-M[0][0]*M[2][1],M[0][0]*M[1][1]-M[0][1]*M[1][0]]];
-const inv=M=>{ const d=det(M); return adj(M).map(r=>r.map(x=>x/d)); };
+const inv=M=>{ const d=determinant3(M); return adj(M).map(r=>r.map(x=>x/d)); };
 const frac=x=>{ const f=x-Math.floor(x+EPS); return f<EPS ? 0 : f; };
 const isInt=x=>Math.abs(x-Math.round(x))<1e-4;
 const rkey=R=>R.flat().join(',');
@@ -54,7 +54,7 @@ function primitiveBasis(ops,G){
   const V=list.slice(0,48).map(x=>x.v), target=1/uniq.size;
   for(let i=0;i<V.length;i++) for(let j=i+1;j<V.length;j++) for(let k=j+1;k<V.length;k++){
     const B=[[V[i][0],V[j][0],V[k][0]],[V[i][1],V[j][1],V[k][1]],[V[i][2],V[j][2],V[k][2]]];
-    const d=det(B);
+    const d=determinant3(B);
     if(Math.abs(Math.abs(d)-target)>1e-4*target) continue;
     return d>0 ? B : B.map(r=>[r[0],r[1],-r[2]]);
   }
@@ -86,7 +86,7 @@ function fingerprint(ops){
   for(const o of ops) set.add(`${rkey(o.R)};${o.parity}`);
   const anti=set.has('1,0,0,0,1,0,0,0,1;-1');
   const parts=[...set].map(k=>{ const [r,p]=k.split(';'), m=r.split(',').map(Number);
-    const R=[m.slice(0,3),m.slice(3,6),m.slice(6,9)]; return `${Math.round(det(R))}${m[0]+m[4]+m[8]}${p}`; }).sort();
+    const R=[m.slice(0,3),m.slice(3,6),m.slice(6,9)]; return `${Math.round(determinant3(R))}${m[0]+m[4]+m[8]}${p}`; }).sort();
   return (anti?'IV':'')+parts.join('|');
 }
 
@@ -206,24 +206,11 @@ function nominalMetric(number){
     : {a:1,b:1,c:1,alpha:90,beta:90,gamma:90};
   return metricOf(l);
 }
-// "x+1/2,-y,z" -> {R,t}
-function parseXyz(text){
-  const R=[], t=[];
-  for(const part of String(text).split(',').slice(0,3)){
-    const row=[0,0,0]; let shift=0;
-    for(const m of part.replace(/\s+/g,'').matchAll(/([+-]?)(\d+\/\d+|\d*\.?\d+|)([xyz]?)/g)){
-      if(!m[0]) continue;
-      const sign=m[1]==='-' ? -1 : 1;
-      const value=m[2]==='' ? 1 : m[2].includes('/') ? Number(m[2].split('/')[0])/Number(m[2].split('/')[1]) : Number(m[2]);
-      if(m[3]) row['xyz'.indexOf(m[3])]+=sign*value; else shift+=sign*value;
-    }
-    R.push(row); t.push(shift);
-  }
-  return {R,t,parity:1};
-}
-const identity=R=>rkey(R)==='1,0,0,0,1,0,0,0,1';
+// "x+1/2,-y,z" -> {R,t,parity}
+const parseXyz=text=>({...parseSymmetryOperation(text,{extra:true}),parity:1});
+const isIdentity=R=>rkey(R)==='1,0,0,0,1,0,0,0,1';
 const power=(P,n)=>{ let M=[[1,0,0],[0,1,0],[0,0,1]]; for(let i=0;i<n;i++) M=mul(M,P); return M; };
-function orderOf(P){ for(let n=1;n<=6;n++) if(identity(power(P,n))) return n; return 0; }
+function orderOf(P){ for(let n=1;n<=6;n++) if(isIdentity(power(P,n))) return n; return 0; }
 // Symmetry directions of the positions of a Hermann-Mauguin symbol.
 function directions(number){
   if(number<=74) return [[1,0,0],[0,1,0],[0,0,1]];
@@ -236,7 +223,7 @@ function directions(number){
 // glide plane normal to d ('mir').  null: no such operation.
 function elementParity(ops,kind,n,d){
   for(const o of ops){
-    const dt=Math.round(det(o.R));
+    const dt=Math.round(determinant3(o.R));
     if((kind==='rot')!==(dt===1)) continue;
     const P=o.R.map(r=>r.map(x=>x*dt));
     if(n>1){ const v=mv(P,d); if(v.some((x,i)=>x!==d[i])) continue; }
@@ -291,7 +278,7 @@ function antiTranslationLetter(number,lattice,anti){
 }
 function latticeSymbol(group,ops){
   const anti=new Set();
-  for(const o of ops) if(o.parity<0 && identity(o.R)){
+  for(const o of ops) if(o.parity<0 && isIdentity(o.R)){
     const v=o.t.map(x=>Math.round(frac(x)*12)%12);
     if(o.t.some((x,i)=>Math.abs(frac(x)*12-Math.round(frac(x)*12))>1e-3)) return null;
     anti.add(v.join(','));
@@ -338,7 +325,7 @@ export function createMagneticGroupNamer(spaceGroups){
   function name(ops,lattice,number=null){
     index();
     if(!Array.isArray(ops) || !ops.length) return null;
-    const typeIV=ops.some(o=>o.parity<0 && identity(o.R));
+    const typeIV=ops.some(o=>o.parity<0 && isIdentity(o.R));
     const primed=ops.some(o=>o.parity<0);
     // Type IV: the operations without time reversal; else all, as a space group.
     const spatial=typeIV ? ops.filter(o=>o.parity>0) : ops.map(o=>({R:o.R,t:o.t,parity:1}));
@@ -404,7 +391,7 @@ export function createMagneticGroupNamer(spaceGroups){
         if(s) put(s);
       }
       // Anti-translations: half translations kept by every rotation.
-      const centring=ops.filter(o=>identity(o.R)).map(o=>o.t.map(frac));
+      const centring=ops.filter(o=>isIdentity(o.R)).map(o=>o.t.map(frac));
       const inLattice=v=>centring.some(c=>v.every((x,i)=>{ const d=Math.abs(frac(x-c[i])); return Math.min(d,1-d)<1e-6; }));
       for(let m=1;m<8;m++){
         const t0=[(m&1)/2,((m>>1)&1)/2,((m>>2)&1)/2];

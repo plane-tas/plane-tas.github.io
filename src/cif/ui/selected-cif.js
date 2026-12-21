@@ -190,7 +190,7 @@ function magneticModelHasSpin(model){
 function updateMagneticCellPanel(){
   const box=$("cifMagneticCellBox"), note=$('cifMagneticCellNotice');
   if(!box) return;
-  const selected=getSelectedCifStructure(), text=getSelectedCifText();
+  const selected=getSelectedCifStructure();
   let model=null;
   try{ model=fn.currentMagneticModel?.()||null; }catch(_e){ model=null; }
   let viewer=null;
@@ -450,6 +450,7 @@ function clearSelectedCif(){
 // is unset too, so it is not used in place of the empty editor.
 function clearStructureEditor(){
   cifState.editorSettingOperations=null;
+  fn.setCifOriginChoice(1);
   if(getSelectedCifStructure()) clearSelectedCif();
   fn.discardStructureEditingSession();
   fn.resetStructureViewerStateToDefaults();

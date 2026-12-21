@@ -40,7 +40,7 @@ async function initializeCifGenerator(){
     // Keep the generator cell, symmetry choice and title together with atomic
     // rows. Programmatic constraint updates settle before the change handler.
     for(const id of [...Object.values(cifState.CIF_LATTICE_FIELDS),'cifCrystalSystem',
-      'cifSpaceGroup','cifSpaceGroupNumber','cifGeneratedName']){
+      'cifSpaceGroup','cifSpaceGroupNumber','cifOriginChoice','cifGeneratedName']){
       const field=$(id);
       if(!field || field.dataset.draftSaveBound)continue;
       field.dataset.draftSaveBound='1';
@@ -124,7 +124,7 @@ async function initializeCifGenerator(){
       const target=ev.target;
       if(!target) return;
       const physical=target.closest?.('#cifAtomRows, #cifAtomDetailedRows') ||
-        ['cifSpaceGroup','cifSpaceGroupNumber','cifA','cifB','cifC','cifAlpha','cifBeta','cifGamma'].includes(target.id);
+        ['cifSpaceGroup','cifSpaceGroupNumber','cifOriginChoice','cifA','cifB','cifC','cifAlpha','cifBeta','cifGamma'].includes(target.id);
       if(!physical) return;
       // Crystallographic inputs have their own direct listeners below.  The
       // delegated handler only invalidates the draft / schedules calculations.
@@ -143,7 +143,7 @@ async function initializeCifGenerator(){
       $(id)?.addEventListener("input",onEditorCellInput);
       $(id)?.addEventListener("change",onEditorCellInput);
     }
-    for(const id of ["cifSpaceGroup","cifSpaceGroupNumber"]){
+    for(const id of ["cifSpaceGroup","cifSpaceGroupNumber","cifOriginChoice"]){
       $(id)?.addEventListener("change",onEditorCellInput);
     }
     // The output file name is outside the Structure editor: a new name only

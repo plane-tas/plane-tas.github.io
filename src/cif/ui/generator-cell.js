@@ -9,7 +9,7 @@ export function installGeneratorCell(ctx){
   Object.assign(fn,{
     applyCifLatticeConstraints, clearCifReflectionTable,
     invalidateGeneratedCif, jumpToCifSpaceGroupNumber, populateCifSpaceGroupOptions,
-    selectCifSpaceGroup, selectedCifGeneratorSpaceGroup,
+    selectCifSpaceGroup, selectedCifGeneratorSpaceGroup, cifOriginChoice, setCifOriginChoice,
     setCifGeneratedReady, setCifGeneratorMessage, updateCifSpaceGroupInfo
   });
 
@@ -72,7 +72,35 @@ function selectedCifGeneratorSpaceGroup(){
   const sg=cifState.cifSpaceGroups.find(x=>x.number===n) || null;
   const own=cifState.editorSettingOperations;
   if(own && sg && own.number!==sg.number) cifState.editorSettingOperations=null;
-  return sg && own && own.number===sg.number ? {...sg,operations:own.operations} : sg;
+  if(sg && own && own.number===sg.number) return {...sg,operations:own.operations};
+  return cifOriginChoice()===2 ? {...sg,...sg.origin2,origin:2} : sg;
+}
+
+// Origin choice (1 or 2) of the 24 space groups that have two (origin2 in
+// space-groups.json).  The Origin selector is disabled for the other groups,
+// and goes back to 1 when another group is selected.
+let originChoiceGroup=null;
+function cifOriginChoice(){
+  const n=Number($("cifSpaceGroup")?.value);
+  const sg=cifState.cifSpaceGroups.find(x=>x.number===n);
+  // A choice made for another group does not count (see syncCifOriginChoice).
+  return sg?.origin2 && originChoiceGroup===n && $("cifOriginChoice")?.value==="2" ? 2 : 1;
+}
+function syncCifOriginChoice(){
+  const el=$("cifOriginChoice");
+  if(!el) return;
+  const n=Number($("cifSpaceGroup")?.value);
+  const sg=cifState.cifSpaceGroups.find(x=>x.number===n) || null;
+  if(originChoiceGroup!==n || !sg?.origin2) el.value="1";
+  originChoiceGroup=n;
+  el.disabled=!sg?.origin2;
+}
+// Sets the origin choice of the selected group (1 when it has only one).
+function setCifOriginChoice(choice){
+  const el=$("cifOriginChoice");
+  if(!el) return;
+  syncCifOriginChoice();
+  el.value=!el.disabled && Number(choice)===2 ? "2" : "1";
 }
 
 // The bundled standard-setting data calls #143–167 trigonal.  For the
@@ -143,6 +171,7 @@ function syncCifSpaceGroupNumberFromSelect(){
   const n=Number($("cifSpaceGroup")?.value);
   const entry=$("cifSpaceGroupNumber");
   if(entry && Number.isInteger(n)) entry.value=String(n);
+  syncCifOriginChoice();
 }
 
 function jumpToCifSpaceGroupNumber(){
@@ -171,8 +200,7 @@ function applyCifLatticeConstraints(){
 function updateCifSpaceGroupInfo(){
   // The redundant text description was removed from the UI. Keep the number
   // field and metric constraints synchronized with the selected group.
-  const sg=selectedCifGeneratorSpaceGroup();
-  if(!sg) return;
+  if(!selectedCifGeneratorSpaceGroup()) return;
   syncCifSpaceGroupNumberFromSelect();
   applyCifLatticeConstraints();
 }

@@ -142,8 +142,10 @@ function findGeneratorSpaceGroup(parsed){
     const byNumber=cifState.cifSpaceGroups.find(x=>x.number===n);
     if(byNumber) return byNumber;
   }
-  const sym=normalizedSpaceGroupSymbol(parsed?.spaceGroup);
-  const found=sym ? cifState.cifSpaceGroups.find(x=>normalizedSpaceGroupSymbol(x.hm)===sym || normalizedSpaceGroupSymbol(x.hall)===sym) || null : null;
+  // A symbol may carry its origin choice ("Fd-3m:2"); a Hall symbol may be that of origin choice 2.
+  const sym=normalizedSpaceGroupSymbol(parsed?.spaceGroup).replace(/:[12]$/,"");
+  const found=sym ? cifState.cifSpaceGroups.find(x=>normalizedSpaceGroupSymbol(x.hm)===sym || normalizedSpaceGroupSymbol(x.hall)===sym ||
+    normalizedSpaceGroupSymbol(x.origin2?.hall)===sym) || null : null;
   if(found) return found;
   // Incommensurate mCIF without symmetry (e.g. superspace group P1.1'(abg)0s
   // written by PLANE-TAS): every atom of the cell is its own site, so the
@@ -162,12 +164,15 @@ function loadParsedCifIntoGenerator(parsed,fileName="selected_structure.cif",{me
   // operations of the table would give another structure.
   // With the operations of the file when they are those of the same group
   // (same number of operations, and they give its atoms); else in P1.
+  // Origin choice 2 of the table is recognised first (Origin shows 2).
   cifState.editorSettingOperations=null;
+  let origin=1;
   { const found=findGeneratorSpaceGroup(parsed);
     if(found && found.number!==1 && Array.isArray(parsed.atoms) && parsed.atoms.length && parsed.atoms.length<=3000 &&
        !fn.sitesReproduceAtoms(parsed.asymmetricSites,found.operations,parsed.atoms)){
       const own=parsed.symmetryOperations;
-      if(Array.isArray(own) && own.length===found.operations.length && fn.sitesReproduceAtoms(parsed.asymmetricSites,own,parsed.atoms))
+      if(found.origin2 && fn.sitesReproduceAtoms(parsed.asymmetricSites,found.origin2.operations,parsed.atoms)) origin=2;
+      else if(Array.isArray(own) && own.length===found.operations.length && fn.sitesReproduceAtoms(parsed.asymmetricSites,own,parsed.atoms))
         cifState.editorSettingOperations={number:found.number,operations:own.map(String)};
       else parsed=fn.p1EditorStructure(parsed);
     } }
@@ -181,6 +186,7 @@ function loadParsedCifIntoGenerator(parsed,fileName="selected_structure.cif",{me
   if(!$("cifSpaceGroup") || !$("cifAtomRows")) return false;
   if(message){ cifState.cifStructureSourcePreference="loaded"; fn.saveStructureViewerState(); }
   fn.selectCifSpaceGroup(sg.number,{syncSystem:true});
+  fn.setCifOriginChoice(origin);
   for(const [key,id] of Object.entries(cifState.CIF_LATTICE_FIELDS)) if($(id)) $(id).value=String(Number(Number(lattice[key]).toPrecision(10)));
   cifState.structurePositionEditingMode='sites';
   cifState.structurePositionTableElement='*';

@@ -9,16 +9,16 @@ export function installColorPalette(ctx){
   const GREYS=["#ffffff","#d9d9d9","#a6a6a6","#7f7f7f","#404040","#000000"];
   let popover=null, target=null, nativeOpen=false;
 
-  const close=()=>{ if(popover){ popover.remove(); popover=null; } target=null; };
+  const closePalette=()=>{ if(popover){ popover.remove(); popover=null; } target=null; };
   const pick=hex=>{
-    const input=target; close();
+    const input=target; closePalette();
     if(!input || input.disabled) return;
     input.value=hex;
     input.dispatchEvent(new Event('input',{bubbles:true}));
     input.dispatchEvent(new Event('change',{bubbles:true}));
   };
-  function open(input){
-    close();
+  function openPalette(input){
+    closePalette();
     target=input;
     popover=document.createElement('div');
     popover.className='structure-color-palette';
@@ -44,7 +44,7 @@ export function installColorPalette(ctx){
     const more=document.createElement('button');
     more.type='button'; more.className='structure-color-palette-more'; more.textContent='More colors…';
     more.addEventListener('click',()=>{
-      const input=target; close();
+      const input=target; closePalette();
       if(!input) return;
       nativeOpen=true;
       try{ if(typeof input.showPicker==='function') input.showPicker(); else input.click(); }
@@ -60,7 +60,7 @@ export function installColorPalette(ctx){
   // follows the box when a table or the page scrolls.
   function place(){
     if(!popover || !target) return;
-    if(!target.isConnected){ close(); return; }
+    if(!target.isConnected){ closePalette(); return; }
     const r=target.getBoundingClientRect(), p=popover.getBoundingClientRect();
     const left=Math.min(Math.max(4,r.left),window.innerWidth-p.width-4);
     let top=r.bottom+4;
@@ -72,13 +72,13 @@ export function installColorPalette(ctx){
     !!el.closest('#structurePanel .structure-config-section');
   document.addEventListener('click',event=>{
     const el=event.target;
-    if(popover && !popover.contains(el) && el!==target) close();
+    if(popover && !popover.contains(el) && el!==target) closePalette();
     if(!isEditorColor(el) || nativeOpen) return;
     event.preventDefault();
     if(el.disabled) return;
-    if(target===el) close(); else open(el);
+    if(target===el) closePalette(); else openPalette(el);
   },true);
-  document.addEventListener('keydown',event=>{ if(popover && event.key==='Escape'){ const input=target; close(); input?.focus(); } });
-  window.addEventListener('resize',close);
+  document.addEventListener('keydown',event=>{ if(popover && event.key==='Escape'){ const input=target; closePalette(); input?.focus(); } });
+  window.addEventListener('resize',closePalette);
   document.addEventListener('scroll',()=>place(),true);
 }

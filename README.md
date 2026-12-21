@@ -42,7 +42,7 @@ PLANE-TAS is a browser-based tool for planning neutron triple-axis spectrometer 
 ### Structure editor and reflections
 
 - Load and visualize CIF and mCIF structure files. The file selected in the sidebar and in the CIF/mCIF Generator is the same. A file with several structures (multi-phase, e.g. the sample and its Al can) uses one of them: the first, or the one chosen in the file name of the CIF/mCIF Generator (a list for such a file) or under the file name in Neutron Attenuation.
-- Edit the cell and the atoms in one tab (**Cell & atoms**: space group on one line, lattice parameters on the next, then the atom table with Biso/Uij and the visibility, size and color of each site or atom), spin vectors, bonds, and polyhedral display settings.
+- Edit the cell and the atoms in one tab (**Cell & atoms**: space group and origin choice on one line, lattice parameters on the next, then the atom table with Biso/Uij and the visibility, size and color of each site or atom), spin vectors, bonds, and polyhedral display settings.
 - Separate **Crystallographic** and **Magnetic** unit-cell fields for imported mCIF structures when available. Structure's Min/Max coordinates refer to the selected unit cell.
 - In the Spins editor, **Propagation vector** shows independent magnetic sites and **Manual** shows the expanded magnetic sites; nonmagnetic atoms remain in the structure.
 - **Magnetic space group** above the Spins table (commensurate structures): **Identify** enters the group of the spins, and the mCIF is written with it; the empty field means P1.

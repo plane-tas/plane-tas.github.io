@@ -108,7 +108,7 @@ function magneticGroupNamer(){
   return groupNamer.name;
 }
 // Same fractional position (modulo the cell); false without b.
-function samePosition(a,b){
+function sameCellPosition(a,b){
   return !!b && ["x","y","z"].every(k=>Math.abs(((Number(a[k])-Number(b[k])+0.5)%1+1)%1-0.5)<1e-5);
 }
 // The commensurate magnetic structure of the editor as an mCIF: the
@@ -124,7 +124,7 @@ function commensurateMcifOutput({p1Only=false}={}){
     const atoms=fileModel.atoms.map(({atom,setting},i)=>{
       const cart=setting?.enabled ? [setting.mx,setting.my,setting.mz].map(v=>Number(v)||0) : [0,0,0];
       const other=shown?.atoms?.[i];
-      return {x:atom.x,y:atom.y,z:atom.z,element:samePosition(atom,other) ? other.element : atom.element,occupancy:atom.occupancy,
+      return {x:atom.x,y:atom.y,z:atom.z,element:sameCellPosition(atom,other) ? other.element : atom.element,occupancy:atom.occupancy,
         Biso:atom.Biso,Uaniso:atom.Uaniso,sourceLabel:atom.sourceLabel,moment:crystalComponents(fileModel.lattice,cart)};
     });
     if(!fileModel.atoms.some(({setting})=>setting?.enabled)) throw new Error("Enable a spin (Structure editor → Spins) to generate an mCIF.");
@@ -137,7 +137,7 @@ function commensurateMcifOutput({p1Only=false}={}){
   const sameSites=!!displayed && displayed.asymmetricSites?.length===structure.asymmetricSites?.length &&
     structure.asymmetricSites.every((site,i)=>{
       const other=displayed.asymmetricSites[i];
-      return site.element===other?.element && samePosition(site,other);
+      return site.element===other?.element && sameCellPosition(site,other);
     });
   const live=fn.currentMomentSettings();
   const settings=(structure.asymmetricSites||[]).map((site,siteIndex)=>{
@@ -282,7 +282,7 @@ function initMcifGeneratorActions(){
     const target=ev.target;
     if(target?.closest?.('#cifAtomRows, #cifAtomDetailedRows, #cifMagMomentRows, #cifSpinBulkCheckbox') ||
        ['cifA','cifB','cifC','cifAlpha','cifBeta','cifGamma',
-        'cifSpaceGroup','cifSpaceGroupNumber','cifCrystalSystem',
+        'cifSpaceGroup','cifSpaceGroupNumber','cifOriginChoice','cifCrystalSystem',
         'cifMomentPropagationVector','cifMomentStructureType','cifMomentRotationAxis',
         'cifMomentChirality','cifSpinEditingMode'].includes(target?.id)){
       invalidateGeneratedMcif();

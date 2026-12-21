@@ -107,7 +107,7 @@ function buildGeneratedCif(){
   const lines=[
     `data_${dataName}`,
     "_audit_creation_method 'TAS Simulator CIF Generator'",
-    `_space_group_name_H-M_alt '${sg.hm}'`,
+    `_space_group_name_H-M_alt '${sg.hm}${sg.origin===2 ? ':2' : ''}'`,
     `_space_group_name_Hall '${sg.hall}'`,
     `_space_group_IT_number ${sg.number}`,
     `_cell_length_a ${lattice.a}`,

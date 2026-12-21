@@ -48,7 +48,7 @@ function saveCifGeneratorAtomsState(){
     drafts:cifState.positionModeDrafts,atoms:currentCifGeneratorAtomRows(),
     cell:generatorCellDraft(),crystalSystem:$('cifCrystalSystem')?.value,
     generatedName:$('cifGeneratedName')?.value,
-    sgNumber:Number($('cifSpaceGroup')?.value)||1,
+    sgNumber:Number($('cifSpaceGroup')?.value)||1,origin:fn.cifOriginChoice(),
     manualSourceSignature:cifState.positionManualSourceSignature,
     sourcePreference:cifState.cifStructureSourcePreference,
     savedSourcePreference:cifState.positionSavedSourcePreference})); }catch(_e){}
@@ -71,6 +71,7 @@ function restoreCifGeneratorAtomsState(){
       cifState.positionManualSourceSignature=saved.manualSourceSignature||null;
       if(Number.isInteger(Number(saved.sgNumber)) && Number(saved.sgNumber)>=1 && Number(saved.sgNumber)<=230){
         fn.selectCifSpaceGroup(Number(saved.sgNumber),{syncSystem:true});
+        fn.setCifOriginChoice(saved.origin);
       }
     }
     // Always restore the actual editable generator fields AFTER the original
