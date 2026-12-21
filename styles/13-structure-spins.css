@@ -264,7 +264,8 @@
 
 /* Input file / Output file: one divider (the top line of the Structure editor). */
 #structurePanel .generator-shared-file{padding-bottom:calc(4px * var(--tas-density));margin-bottom:0;border-bottom:0}
-#structurePanel .cif-generator-input-pane{padding-top:calc(4px * var(--tas-density))}
+#structurePanel .generator-mode-pane .cif-generator-input-pane{padding-top:0!important;padding-bottom:0!important}
+#structurePanel .generator-shared-file + .cif-generator-input-pane + .structure-config-section{margin-top:calc(4px * var(--tas-density))}
 
 /* Spins, Incommensurate: two header rows — M0 / M1 / M2 over a b c — and ten
    narrow value columns (M0, M1, M2, φ). No, Use, Atom, φ and Color span both rows. */
