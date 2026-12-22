@@ -1,5 +1,6 @@
 // Vector/lattice math and element colour helpers for the structure viewer.
 // Part of the CIF/Structure UI (see ../cif-ui.js for how the parts are wired).
+import {cross as vecCross} from '../../core/tas-core.js';
 export function installStructureMath(ctx){
   const {deps:{
     PI
@@ -14,7 +15,6 @@ function vecAdd(a,b){ return [a[0]+b[0],a[1]+b[1],a[2]+b[2]]; }
 function vecSub(a,b){ return [a[0]-b[0],a[1]-b[1],a[2]-b[2]]; }
 function vecScale(v,s){ return [v[0]*s,v[1]*s,v[2]*s]; }
 function vecDot(a,b){ return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
-function vecCross(a,b){ return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]; }
 function vecNorm(v){ return Math.hypot(v[0],v[1],v[2]); }
 function vecNormalize(v){ const n=vecNorm(v); return n>1e-12 ? [v[0]/n,v[1]/n,v[2]/n] : [0,0,1]; }
 function directionToPolar(v){

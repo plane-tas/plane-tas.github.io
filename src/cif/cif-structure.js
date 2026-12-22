@@ -2,7 +2,7 @@
 // Natural-element bound coherent neutron scattering lengths are based on the
 // NIST/NCNR table: https://www.ncnr.nist.gov/resources/n-lengths/list.html
 // Units: fm.  Complex values include the absorptive imaginary component.
-import {cifSymRationalNumber, parseSymmetryComponent} from './cif-symmetry.js';
+import {cifSymRationalNumber, determinant3, parseSymmetryComponent} from './cif-symmetry.js';
 
 const TWO_PI=2*Math.PI;
 const EIGHT_PI2=8*Math.PI*Math.PI;
@@ -337,7 +337,6 @@ function parseMagneticOperation(value){
   return {xyz,rotation:symmetryRotationMatrix(xyz),parity};
 }
 function multiply3(A,B){return A.map(row=>B[0].map((_,j)=>row.reduce((v,x,k)=>v+x*B[k][j],0)));}
-function determinant3(R){return R[0][0]*(R[1][1]*R[2][2]-R[1][2]*R[2][1])-R[0][1]*(R[1][0]*R[2][2]-R[1][2]*R[2][0])+R[0][2]*(R[1][0]*R[2][1]-R[1][1]*R[2][0]);}
 function magneticMomentLoop(doc){
   return doc.loops.find(lp=>lp.tags.includes('_atom_site_moment.label')||lp.tags.includes('_atom_site_moment_label'))||null;
 }
