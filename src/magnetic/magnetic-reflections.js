@@ -6,8 +6,8 @@ import {add, cross, dot, norm, scale} from '../core/tas-core.js';
 // cell, excluding scale, Lorentz, absorption, extinction and form-factor terms.
 export const MAGNETIC_BRAGG_CONSTANT_BARN = 0.07265; // (gamma*r0/2)^2
 const twopi=2*Math.PI;
-const unit=a=>{const n=norm(a);return n>1e-12?a.map(x=>x/n):[0,0,0];};
-function rotate(v,axis,angle){const u=unit(axis),c=Math.cos(angle),s=Math.sin(angle);return add(add(scale(v,c),scale(cross(u,v),s)),scale(u,dot(u,v)*(1-c)));}
+const unitOrZero=a=>{const n=norm(a);return n>1e-12?a.map(x=>x/n):[0,0,0];};
+function rotate(v,axis,angle){const u=unitOrZero(axis),c=Math.cos(angle),s=Math.sin(angle);return add(add(scale(v,c),scale(cross(u,v),s)),scale(u,dot(u,v)*(1-c)));}
 // Form factor of the magnetic ion of each element (the ion chosen per
 // element, otherwise automatic).
 export const ionFormFactor=ionByElement=>(element,Q)=>magneticIonFormFactor(element,Q,ionByElement);
@@ -22,7 +22,7 @@ export function latticeVectors(l){
   return [A,B,[cx,cy,Math.sqrt(cz2)]];
 }
 export function cartesianMoment(crystalAxis,lattice){
-  const axes=latticeVectors(lattice).map(unit);
+  const axes=latticeVectors(lattice).map(unitOrZero);
   return crystalAxis.reduce((v,x,i)=>add(v,scale(axes[i],Number(x)||0)),[0,0,0]);
 }
 export function reciprocalBasis(lattice){

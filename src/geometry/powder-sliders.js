@@ -12,13 +12,13 @@ export function createPowderGeometrySliders(deps){
   let dragging=false;
   const fmt=fixedText, clean=fixedText;
   const value=id=>parseNumericValue($(id)?.value);
-  function setRange(el,min,max,step,v){
+  function setPowderRange(el,min,max,step,v){
     if(!el) return;
     el.min=String(min); el.max=String(max); el.step=String(step);
     el.value=String(Math.min(max,Math.max(min,v)));
   }
-  function show(key,text){ const o=$(`${ids[key]}Value`); if(o) o.textContent=text; }
-  function visible(){
+  function showPowderValue(key,text){ const o=$(`${ids[key]}Value`); if(o) o.textContent=text; }
+  function powderVisible(){
     return checkedValue('sampleMode')==='powder' && !$('powderGeometryTarget')?.classList.contains('hidden');
   }
   // The S2 slider keeps the sign of the S2 motor (from Sense and S1 sign, as
@@ -37,8 +37,8 @@ export function createPowderGeometrySliders(deps){
   // Move the sliders to the current Powder entries (no events fired).
   function syncPowderSliders(){
     const box=$('powderGeometrySliders'); if(!box) return;
-    box.classList.toggle('hidden',!visible());
-    if(!visible() || dragging) return;
+    box.classList.toggle('hidden',!powderVisible());
+    if(!powderVisible() || dragging) return;
     const hw=value(fields.hw), q=value(fields.q), s2=value(fields.s2);
     if(![hw,q,s2].every(Number.isFinite)) return;
     let r=null;
@@ -46,7 +46,7 @@ export function createPowderGeometrySliders(deps){
     // Slider positions on multiples of 0.1 meV (0 included).
     const hwMin=Math.floor(Math.min(Number.isFinite(r?.hwMin) ? r.hwMin : -10,hw)*10+1e-9)/10;
     const hwMax=Math.ceil(Math.max(Number.isFinite(r?.hwMax) ? r.hwMax : 10,hw)*10-1e-9)/10;
-    setRange($(ids.hw),hwMin,hwMax,0.1,hw);
+    setPowderRange($(ids.hw),hwMin,hwMax,0.1,hw);
     // |Q| up to ki + kf over the hbar-omega range.
     let qMax=0;
     for(const w of [hwMin,0,hwMax,hw]){
@@ -54,10 +54,10 @@ export function createPowderGeometrySliders(deps){
       if(wv) qMax=Math.max(qMax,wv.ki+wv.kf);
     }
     qMax=Math.max(Math.ceil(qMax*20)/20,q,0.5);
-    setRange($(ids.q),0,qMax,0.001,q);
+    setPowderRange($(ids.q),0,qMax,0.001,q);
     const sr=s2Range(s2);
-    setRange($(ids.s2),sr.min,sr.max,0.1,s2);
-    show('hw',fmt(hw,2)); show('q',fmt(q,3)); show('s2',fmt(s2,2));
+    setPowderRange($(ids.s2),sr.min,sr.max,0.1,s2);
+    showPowderValue('hw',fmt(hw,2)); showPowderValue('q',fmt(q,3)); showPowderValue('s2',fmt(s2,2));
   }
 
   function applyFromSlider(key){
@@ -79,7 +79,7 @@ export function createPowderGeometrySliders(deps){
           el.value=String(x);
         }
       }
-      show(k,fmt(x,k==='q'?3:2));
+      showPowderValue(k,fmt(x,k==='q'?3:2));
     }
   }
 

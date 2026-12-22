@@ -18,12 +18,12 @@
 // Variables u: 0–2 Δki (x along ki, y to the left, z up), 3–5 Δkf (x along
 // kf), 6 Δk1,z (vertical, before the monochromator), 7 Δk4,z (vertical,
 // after the analyzer), 8–10 the scattering point x, y, z (frame of ki).
-import {zeros, inverse, matmul, transpose, logAbsDet, submatrix} from '../core/matrix.js';
+import {zeros, inverse, matmul, matTranspose, logAbsDet, submatrix} from '../core/matrix.js';
 import {across, sampleVolume, exitPath, chord, sampleTransmission} from './transmission.js';
 
 const LN2X4=4*Math.log(2);
 const NU=11, KX_I=0, KY_I=1, KZ_I=2, KX_F=3, KY_F=4, KZ_F=5, AUX_I=6, AUX_F=7, RX=8, RY=9, RZ=10;
-const unit=i=>{ const v=Array(NU).fill(0); v[i]=1; return v; };
+const basisVector=i=>{ const v=Array(NU).fill(0); v[i]=1; return v; };
 const comb=terms=>{ const v=Array(NU).fill(0); for(const [c,vec] of terms) if(c) vec.forEach((x,i)=>{ v[i]+=c*x; }); return v; };
 
 function addFactor(Q,l,w){
@@ -67,9 +67,9 @@ function arms(p){
     ana:{k:p.kf,theta:-p.thetaA,Lfar:p.L3,Lnear:p.L2,wFar:p.wDet,hFar:p.hDet,wX:p.wAna,hX:p.hAna,
       invRho:p.invRhoA,invRhoV:p.invRhoAv,eta:p.etaA,etaV:p.etaAv,aFar:p.a4,aNear:p.a3,bFar:p.b4,bNear:p.b3}};
 }
-const incVars={kx:unit(KX_I),ky:unit(KY_I),kz:unit(KZ_I),aux:unit(AUX_I),s:unit(RY),z:unit(RZ)};
-const anaVars=phi0=>({kx:unit(KX_F),ky:unit(KY_F),kz:comb([[-1,unit(KZ_F)]]),aux:unit(AUX_F),
-  s:comb([[Math.sin(phi0),unit(RX)],[-Math.cos(phi0),unit(RY)]]),z:unit(RZ)});
+const incVars={kx:basisVector(KX_I),ky:basisVector(KY_I),kz:basisVector(KZ_I),aux:basisVector(AUX_I),s:basisVector(RY),z:basisVector(RZ)};
+const anaVars=phi0=>({kx:basisVector(KX_F),ky:basisVector(KY_F),kz:comb([[-1,basisVector(KZ_F)]]),aux:basisVector(AUX_F),
+  s:comb([[Math.sin(phi0),basisVector(RX)],[-Math.cos(phi0),basisVector(RY)]]),z:basisVector(RZ)});
 
 // Points of the sample (frame of ki) with their common volume dV.
 //  box: edges [unit vector, length] (thickness, width, height: 13 × 13 × 9);
@@ -189,9 +189,9 @@ export function eckoldSobolev(p,B){
   const k6=[0,1,2,3,4,5];
   const cov6=submatrix(all.Qi,k6,k6).map(row=>row.map(x=>x/2));   // (2Qkk)⁻¹
   const L6=submatrix(all.mean,k6,[0,1,2]);
-  const shiftCov=matmul(matmul(L6,Cr),transpose(L6));
+  const shiftCov=matmul(matmul(L6,Cr),matTranspose(L6));
   const covK=cov6.map((row,i)=>row.map((x,j)=>x+shiftCov[i][j]));
-  const Minv=matmul(matmul(B,covK),transpose(B));
+  const Minv=matmul(matmul(B,covK),matTranspose(B));
 
   // Intensity per monitor count, relative to Cooper-Nathans:
   //   T / T_CN × attenuation,

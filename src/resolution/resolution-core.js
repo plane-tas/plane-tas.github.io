@@ -1,7 +1,7 @@
 import {
-  zeros, transpose, add, sub, matmul, matvec, diag, blockDiag, inverse,
+  zeros, matTranspose, matAdd, matSub, matmul, matvec, diag, blockDiag, inverse,
   solve, submatrix, swapRowsCols, symmetrize, choleskyPositiveDefinite,
-  det3, dot, norm, cross, normalize, eigSym2, logAbsDet
+  det3, dot, norm, cross, unitVector, eigSym2, logAbsDet
 } from '../core/matrix.js';
 import {OUT_OF_PLANE_TOLERANCE_DEG, RL_calc, UB_calc} from '../core/tas-core.js';
 import {eckoldSobolev} from './resolution-es.js';
@@ -124,7 +124,7 @@ function qFromUB(UB,hkl){ return matvec(UB,hkl).map(x=>2*PI*x); }
 // perpendicular to U (on the side of V), Z = W (along U × V), in the sample
 // (UB) frame, where the scattering plane is x–y.
 export function sampleFrame(lc,rl){
-  const UB=UB_calc(lc,rl).UB, e1=normalize(qFromUB(UB,lc.sv1)), e3=[0,0,1];
+  const UB=UB_calc(lc,rl).UB, e1=unitVector(qFromUB(UB,lc.sv1)), e3=[0,0,1];
   return {UB,e1,e2:cross(e3,e1),e3};
 }
 // Direction of polar angles theta (from Z) and phi (from X towards Y),
@@ -134,7 +134,7 @@ export function sampleDirectionFromAngles(frame,thetaDeg,phiDeg){
   return [0,1,2].map(i=>c[0]*frame.e1[i]+c[1]*frame.e2[i]+c[2]*frame.e3[i]);
 }
 export function sampleAnglesFromVector(frame,v){
-  const u=normalize(v), x=dot(u,frame.e1), y=dot(u,frame.e2), z=dot(u,frame.e3);
+  const u=unitVector(v), x=dot(u,frame.e1), y=dot(u,frame.e2), z=dot(u,frame.e3);
   const theta=Math.acos(Math.max(-1,Math.min(1,z)))/D2R;
   let phi=Math.hypot(x,y)<1e-9 ? 0 : Math.atan2(y,x)/D2R;
   return {theta,phi};
@@ -152,7 +152,7 @@ export function sampleHKLFromAngles(lc,rl,thetaDeg,phiDeg){
 }
 // A direction (H K L) in frame coordinates (X, Y, Z).
 export function sampleFrameCoordinates(lc,rl,hkl){
-  const f=sampleFrame(lc,rl), q=normalize(qFromUB(f.UB,hkl.map(Number)));
+  const f=sampleFrame(lc,rl), q=unitVector(qFromUB(f.UB,hkl.map(Number)));
   return [dot(q,f.e1),dot(q,f.e2),dot(q,f.e3)];
 }
 
@@ -170,14 +170,14 @@ export function sampleFrameCoordinates(lc,rl,hkl){
 export function sampleShapeGeometry(geom,UB,lc){
   const len=(v,def)=>Number(v)>0 ? Math.max(Number(v),1e-4) : def;
   const ang=(v,def)=>Array.isArray(v) && v.every(x=>Number.isFinite(Number(x))) ? v.map(Number) : def;
-  const e1=normalize(qFromUB(UB,lc.sv1)), frame={e1,e2:cross([0,0,1],e1),e3:[0,0,1]};
+  const e1=unitVector(qFromUB(UB,lc.sv1)), frame={e1,e2:cross([0,0,1],e1),e3:[0,0,1]};
   const hyp=v=>Math.hypot(v[0],v[1]);
   if(geom.sample_shape==='box'){
     const [th,ph]=ang(geom.sample_normal_angles,[90,0]);
     const n=sampleDirectionFromAngles(frame,th,ph);
     const wRaw=cross([0,0,1],n);
     if(norm(wRaw)<1e-3) throw new Error('Cuboid Mount θ = 0° or 180° (a plate lying flat): enter it as a cylinder.');
-    const w=normalize(wRaw), h=cross(n,w);
+    const w=unitVector(wRaw), h=cross(n,w);
     const t=len(geom.sample_u,0.005), wl=len(geom.sample_v,0.02), H=len(geom.sample_height,0.02);
     const edges=[[n,t],[w,wl],[h,H]];
     return {shape:'box',edges,
@@ -208,7 +208,7 @@ function schur2(RM, keep){
   const M=submatrix(RM,keep,keep);
   if(elim.length===0) return M;
   const B=submatrix(RM,keep,elim), C=submatrix(RM,elim,elim);
-  return sub(M,matmul(matmul(B,inverse(C)),transpose(B)));
+  return matSub(M,matmul(matmul(B,inverse(C)),matTranspose(B)));
 }
 
 function ellipsePoints(M2, scaleX=1, scaleY=1, n=181){
@@ -336,14 +336,14 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
   // tilts it.
   const qFrame=(()=>{
     if(fourCircle){
-      const qHat=normalize(qRaw), wHat=normalize(qFromUB(UB,lc.sv3));
+      const qHat=unitVector(qRaw), wHat=unitVector(qFromUB(UB,lc.sv3));
       let p=cross(wHat,qHat);
-      if(norm(p)<1e-9) p=cross(qHat,normalize(qFromUB(UB,lc.sv1)));
-      const pHat=normalize(p);
-      return [qHat,pHat,normalize(cross(qHat,pHat))];
+      if(norm(p)<1e-9) p=cross(qHat,unitVector(qFromUB(UB,lc.sv1)));
+      const pHat=unitVector(p);
+      return [qHat,pHat,unitVector(cross(qHat,pHat))];
     }
-    const ex=normalize([Qsample[0],Qsample[1],0]);
-    return [ex,normalize(cross([0,0,1],ex)),[0,0,1]];
+    const ex=unitVector([Qsample[0],Qsample[1],0]);
+    return [ex,unitVector(cross([0,0,1],ex)),[0,0,1]];
   })();
   // Horizontal and vertical extent of the sample as the beam sees it
   // (Cooper-Nathans geometric divergence of blank collimators): for a TAS as
@@ -423,8 +423,8 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
   C[0][0]=0.5; C[0][1]=0.5; C[2][4]=0.5; C[2][5]=0.5;
   C[1][2]=1/(2*sind(thetaM)); C[1][3]=-C[1][2]; C[3][6]=1/(2*sind(thetaA)); C[3][7]=-C[3][6];
 
-  const term=inverse(add(G,matmul(matmul(transpose(C),F),C)));
-  const HF=matmul(matmul(A,term),transpose(A));
+  const term=inverse(matAdd(G,matmul(matmul(matTranspose(C),F),C)));
+  const HF=matmul(matmul(A,term),matTranspose(A));
   let Minv, lnH=null, lnHmon=null, esRelative=null;
   // Sample (sampleShapeGeometry) in the frame of ki: Q at the angle phi from
   // ki in the plane, z vertical (Eckold-Sobolev, absorption).
@@ -470,10 +470,10 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
     // diameter D^2/16) rotated from the sample frame into the Q frame.
     // (Thin edges are kept at 0.1 mm or more so that the matrix is invertible.)
     const Rq=qFrame;
-    const sampleLocal=symmetrize(matmul(matmul(Rq,sampleMoments(sampleShape)),transpose(Rq)));
+    const sampleLocal=symmetrize(matmul(matmul(Rq,sampleMoments(sampleShape)),matTranspose(Rq)));
     // Q frame -> Popovici sample frame: S' = R^T S R (as ResMat; irrelevant
     // for an isotropic cylinder, essential for a box).
-    const sshape=matmul(matmul(transpose(rot),sampleLocal),rot);
+    const sshape=matmul(matmul(matTranspose(rot),sampleLocal),rot);
     const ashape=diag([rect(ana_thickness),rect(numAh*ana_width),rect(numAv*ana_height)]);
     // Detector: rectangle (width x height) or vertical cylinder (diameter x height).
     const dshape=geom.det_shape==='rectangle'
@@ -498,11 +498,11 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
     D[1][2]=cosd(thetaM)/L1; D[1][3]=sind(thetaM)/L1; D[1][5]=sind(thetaS)/L1; D[1][6]=cosd(thetaS)/L1;
     D[3][4]=-1/L1; D[3][7]=-D[3][4]; D[4][5]=sind(thetaS)/L2; D[4][6]=-cosd(thetaS)/L2; D[4][8]=-cosd(thetaA)/L2; D[4][9]=sind(thetaA)/L2;
     D[6][7]=-1/L2; D[6][10]=-D[6][7]; D[5][8]=cosd(thetaA)/L3; D[5][9]=sind(thetaA)/L3; D[5][11]=1/L3; D[7][10]=-D[5][11]; D[7][12]=D[5][11];
-    const STFT=add(S,matmul(matmul(transpose(T),F),T));
-    const core1=matmul(matmul(D,inverse(STFT)),transpose(D));
-    const core2=add(inverse(core1),Gpop);
+    const STFT=matAdd(S,matmul(matmul(matTranspose(T),F),T));
+    const core1=matmul(matmul(D,inverse(STFT)),matTranspose(D));
+    const core2=matAdd(inverse(core1),Gpop);
     const inner=inverse(core2);
-    Minv=matmul(matmul(matmul(matmul(B,A),inner),transpose(A)),transpose(B));
+    Minv=matmul(matmul(matmul(matmul(B,A),inner),matTranspose(A)),matTranspose(B));
     // Popovici parts of R0 and Rmon (see the prefactor below).  The monitor
     // is half way between monochromator and sample with in-plane coordinates
     // only (along the beam, unused, and across it, 1 m): it takes the whole
@@ -517,7 +517,7 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
       d[0][0]=-1/L0; d[0][2]=-cosd(thetaM)/L0; d[0][3]=sind(thetaM)/L0; d[2][1]=-1/L0; d[2][4]=1/L0;
       d[1][2]=cosd(thetaM)/Lm; d[1][3]=sind(thetaM)/Lm; d[1][6]=1/Lm; d[3][4]=-1/Lm;
       const s=inverse(blockDiag(bshape,mshape,diag([rect(1),rect(1)])));
-      const hMon=add(inverse(matmul(matmul(d,inverse(add(s,matmul(matmul(transpose(t),f2),t)))),transpose(d))),submatrix(Gpop,i4,i4));
+      const hMon=matAdd(inverse(matmul(matmul(d,inverse(matAdd(s,matmul(matmul(matTranspose(t),f2),t)))),matTranspose(d))),submatrix(Gpop,i4,i4));
       lnH=logAbsDet(core2); lnHmon=logAbsDet(hMon);
     }catch(_e){ lnH=NaN; }
   } else if(method==='Eckold-Sobolev'){
@@ -556,8 +556,8 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
   } else if(method==='Cooper-Nathans'){
     if(AHF){
       const P=inverse(HF); P[4][4]=(1/(kf*alpha3))**2; P[3][4]=0; P[3][3]=(tand(thetaA)/(etaA*kf))**2; P[4][3]=0;
-      Minv=matmul(matmul(B,inverse(P)),transpose(B));
-    } else Minv=matmul(matmul(B,HF),transpose(B));
+      Minv=matmul(matmul(B,inverse(P)),matTranspose(B));
+    } else Minv=matmul(matmul(B,HF),matTranspose(B));
   } else throw new Error(`Unknown approximation: ${method}`);
 
   // Intensity prefactor, normalised to monitor counts: R0/Rmon with
@@ -582,8 +582,8 @@ export function calcResolution(lc,rl,col,mos,config,approximation,focusing,geom,
   try{
     const i4=[0,1,2,3], f2=submatrix(F,[0,1],[0,1]), c2=submatrix(C,[0,1],i4);
     if(method!=='Popovici'){
-      lnH=logAbsDet(add(G,matmul(matmul(transpose(C),F),C)));
-      lnHmon=logAbsDet(add(submatrix(G,i4,i4),matmul(matmul(transpose(c2),f2),c2)));
+      lnH=logAbsDet(matAdd(G,matmul(matmul(matTranspose(C),F),C)));
+      lnHmon=logAbsDet(matAdd(submatrix(G,i4,i4),matmul(matmul(matTranspose(c2),f2),c2)));
     }
     const lr=(logAbsDet(F)-lnH-logAbsDet(f2)+lnHmon)/2;
     const Ra=kf*kf*kf/Math.abs(tand(thetaA));
@@ -671,7 +671,7 @@ function resolutionFrames(RM,lc,rl,UB,Qsample,qnorm,hkl,unitMode,basis=null){
     const sampleNormal=[0,0,1], qOut=dot(Qsample,sampleNormal);
     if(Math.abs(qOut)>1e-8*Math.max(qvNorm,1)) throw new Error('Q is out of the U–V plane (Reference Q may be: it only sets the S1 offset).');
     const Qplane=Qsample.map((x,i)=>x-qOut*sampleNormal[i]);
-    eX=normalize(Qplane); eZ=sampleNormal; eY=normalize(cross(eZ,eX));
+    eX=unitVector(Qplane); eZ=sampleNormal; eY=unitVector(cross(eZ,eX));
   }
   if(dot(cross(eX,eY),eZ)<1-1e-10) throw new Error('Failed to construct a right-handed local resolution basis.');
 
@@ -690,7 +690,7 @@ function resolutionFrames(RM,lc,rl,UB,Qsample,qnorm,hkl,unitMode,basis=null){
   // This guarantees that RM_U == RM only when U is parallel to the measured Q
   // (apart from trivial symmetries of the matrix).  For a general Q direction
   // the displayed U-based matrix is the genuinely rotated resolution matrix.
-  const uHat=normalize(Qx), vHat=normalize(Qy), wHat=normalize(Qz);
+  const uHat=unitVector(Qx), vHat=unitVector(Qy), wHat=unitVector(Qz);
   const components=a=>[dot(a,eX),dot(a,eY),dot(a,eZ)];
   const cu=components(uHat), cv=components(vHat), cw=components(wHat);
   const Cbasis=[
@@ -699,13 +699,13 @@ function resolutionFrames(RM,lc,rl,UB,Qsample,qnorm,hkl,unitMode,basis=null){
     [0,0,1,0],
     [cu[2],cv[2],0,cw[2]],
   ];
-  const RM_U=matmul(matmul(transpose(Cbasis),RM),Cbasis);
+  const RM_U=matmul(matmul(matTranspose(Cbasis),RM),Cbasis);
 
   // Keep the auxiliary matrices for compatibility/debugging.  They represent
   // frames whose first spatial coordinate is V or W respectively.
-  const getThetaTilt=axis=>{ const ah=normalize(axis), x=dot(ah,eX),y=dot(ah,eY),z=dot(ah,eZ); return [-Math.atan2(y,x),-Math.atan2(z,Math.hypot(x,y))]; };
+  const getThetaTilt=axis=>{ const ah=unitVector(axis), x=dot(ah,eX),y=dot(ah,eY),z=dot(ah,eZ); return [-Math.atan2(y,x),-Math.atan2(z,Math.hypot(x,y))]; };
   const [tv,pv]=getThetaTilt(Qy), [tw,pw]=getThetaTilt(Qz);
-  const transform=R=>matmul(matmul(R,RM),transpose(R));
+  const transform=R=>matmul(matmul(R,RM),matTranspose(R));
   const RM_V=transform(rot4(tv,pv)), RM_W=transform(rot4(tw,pw));
 
   // All displayed U/V/W widths are now taken from the same orthogonal
@@ -754,23 +754,23 @@ function resolutionFrames(RM,lc,rl,UB,Qsample,qnorm,hkl,unitMode,basis=null){
   try{
     const QvLat=qFromUB(UB,lc.sv2), qvLatNorm=norm(QvLat);
     if(qvLatNorm>1e-12){
-      const vLatHat=normalize(QvLat), cl=components(vLatHat);
+      const vLatHat=unitVector(QvLat), cl=components(vLatHat);
       const CL=[
         [cu[0],cl[0],0,cw[0]],
         [cu[1],cl[1],0,cw[1]],
         [0,0,1,0],
         [cu[2],cl[2],0,cw[2]],
       ];
-      const RM_L=symmetrize(matmul(matmul(transpose(CL),RM),CL));
+      const RM_L=symmetrize(matmul(matmul(matTranspose(CL),RM),CL));
       // Orthogonal frame along V: (V, W × V in plane, E, W).
-      const cvp=components(normalize(cross(wHat,vLatHat)));
+      const cvp=components(unitVector(cross(wHat,vLatHat)));
       const CVF=[
         [cl[0],cvp[0],0,cw[0]],
         [cl[1],cvp[1],0,cw[1]],
         [0,0,1,0],
         [cl[2],cvp[2],0,cw[2]],
       ];
-      const RM_VF=symmetrize(matmul(matmul(transpose(CVF),RM),CVF));
+      const RM_VF=symmetrize(matmul(matmul(matTranspose(CVF),RM),CVF));
       const mV=findMaxAlongAxis(RM_VF,0).max;
       const nU=normU, nV=unitMode==='rlu'?qvLatNorm:1, nW=normW;
       const w={U:widths.U,V:2*mV,W:widths.W,E:widths.E,Ucoh:widths.Ucoh,Vcoh:coherentFwhm(RM_VF,0),Wcoh:widths.Wcoh,Ecoh:widths.Ecoh};
@@ -804,7 +804,7 @@ function resolutionFrames(RM,lc,rl,UB,Qsample,qnorm,hkl,unitMode,basis=null){
   try{
     if(qnorm>1e-12){
       const UBinv=inverse(UB), toHKL=q=>matvec(UBinv,q).map(x=>x/(2*PI));
-      const qHat=eX, pHat=normalize(cross(wHat,qHat));
+      const qHat=eX, pHat=unitVector(cross(wHat,qHat));
       const qAxis=compactDirectionHKL(hkl.map(Number)), pAxis=compactDirectionHKL(toHKL(pHat));
       const nQ=norm(qFromUB(UB,qAxis)), nP=norm(qFromUB(UB,pAxis));
       const cq=components(qHat), cp=components(pHat);
@@ -814,7 +814,7 @@ function resolutionFrames(RM,lc,rl,UB,Qsample,qnorm,hkl,unitMode,basis=null){
         [0,0,1,0],
         [cq[2],cp[2],0,cw[2]],
       ];
-      const RM_Q=symmetrize(matmul(matmul(transpose(CQ),RM),CQ));
+      const RM_Q=symmetrize(matmul(matmul(matTranspose(CQ),RM),CQ));
       const mU=findMaxAlongAxis(RM_Q,0).max, mV=findMaxAlongAxis(RM_Q,1).max, mW=findMaxAlongAxis(RM_Q,3).max, mE=findMaxAlongAxis(RM_Q,2).max;
       const nU=unitMode==='rlu'?nQ:1, nV=unitMode==='rlu'?nP:1, nW=normW;
       const w={U:2*mU,V:2*mV,W:2*mW,E:2*mE,Ucoh:coherentFwhm(RM_Q,0),Vcoh:coherentFwhm(RM_Q,1),Wcoh:coherentFwhm(RM_Q,3),Ecoh:coherentFwhm(RM_Q,2)};
@@ -914,7 +914,7 @@ export function calcDiffractionResolution(lc,rl,col,mos,config,geom,calc,unitMod
   const Fm=diag([etaM,etaMp].map(x=>1/(x*x)));
   const Cm=[[0.5,0.5,0,0],[0,0,1/(2*sind(thetaM)),-1/(2*sind(thetaM))]];
   const Am=[[k/(2*tand(thetaM)),-k/(2*tand(thetaM)),0,0],[0,k,0,0],[0,0,0,k]];
-  const covM=matmul(matmul(Am,inverse(add(Gm,matmul(matmul(transpose(Cm),Fm),Cm)))),transpose(Am));
+  const covM=matmul(matmul(Am,inverse(matAdd(Gm,matmul(matmul(matTranspose(Cm),Fm),Cm)))),matTranspose(Am));
   // Z = (Delta ki, k g1, k d1, k g2, k d2); Y = (Delta ki, k g1, k d1, Delta kf, k g2, k d2) with Delta kf = Delta ki.
   const covZ=blockDiag(covM,diag([(k*alpha3)**2,(k*beta3)**2]));
   const T=zeros(6,5); T[0][0]=1; T[1][1]=1; T[2][2]=1; T[3][0]=1; T[4][3]=1; T[5][4]=1;
@@ -922,7 +922,7 @@ export function calcDiffractionResolution(lc,rl,col,mos,config,geom,calc,unitMod
   B[0][0]=cosd(phi); B[0][1]=sind(phi); B[0][3]=-cosd(phi-2*thetaS); B[0][4]=-sind(phi-2*thetaS);
   B[1][0]=-B[0][1]; B[1][1]=B[0][0]; B[1][3]=-B[0][4]; B[1][4]=B[0][3]; B[2][2]=1; B[2][5]=-1;
   const BT=matmul(B,T);
-  const covQ=symmetrize(matmul(matmul(BT,covZ),transpose(BT)));
+  const covQ=symmetrize(matmul(matmul(BT,covZ),matTranspose(BT)));
   covQ[1][1]+=qnorm*qnorm*etaS*etaS; covQ[2][2]+=qnorm*qnorm*etaSp*etaSp;
   const R3=symmetrize(inverse(covQ));
   // TAS layout (Q∥, Q⊥, E, Qout) with an uncoupled E row (1 meV, not shown).
@@ -941,10 +941,10 @@ export function calcDiffractionResolution(lc,rl,col,mos,config,geom,calc,unitMod
 // directions.  The U-based and lattice frames follow from the same basis.
 function fourCircleFrames(RM,lc,rl,UB,qRaw,hkl,unitMode){
   const UBinv=inverse(UB), toHKL=q=>matvec(UBinv,q).map(x=>x/(2*PI));
-  const qHat=normalize(qRaw), wHat=normalize(qFromUB(UB,lc.sv3));
+  const qHat=unitVector(qRaw), wHat=unitVector(qFromUB(UB,lc.sv3));
   let pVec=cross(wHat,qHat);
-  if(norm(pVec)<1e-9) pVec=cross(qHat,normalize(qFromUB(UB,lc.sv1)));   // Q along W: any horizontal direction
-  const pHat=normalize(pVec), oHat=normalize(cross(qHat,pHat));
+  if(norm(pVec)<1e-9) pVec=cross(qHat,unitVector(qFromUB(UB,lc.sv1)));   // Q along W: any horizontal direction
+  const pHat=unitVector(pVec), oHat=unitVector(cross(qHat,pHat));
   const qAxis=compactDirectionHKL(hkl.map(Number)), pAxis=compactDirectionHKL(toHKL(pHat)), oAxis=compactDirectionHKL(toHKL(oHat));
   const rlu=unitMode==='rlu';
   const nU=rlu?norm(qFromUB(UB,qAxis)):1, nV=rlu?norm(qFromUB(UB,pAxis)):1, nW=rlu?norm(qFromUB(UB,oAxis)):1;

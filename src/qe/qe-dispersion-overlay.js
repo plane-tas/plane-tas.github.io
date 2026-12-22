@@ -19,10 +19,10 @@
 import {parseDispersionTable, createDispersionInterpolator} from '../convolution/convolution-core.js';
 import {hklToQ} from '../core/hkl-utils.js';
 import {dot} from '../core/tas-core.js';
+import {$} from '../app/dom-utils.js';
 import {PLOT_FONTS} from '../core/plot-fonts.js';
 import {applyWhileTyping} from '../core/live-entry.js';
 
-const $=id=>document.getElementById(id);
 const LEVELS=32;
 const MIN_FLOOR=0.01;
 // Plotly's Viridis.
@@ -48,7 +48,7 @@ function viridis(t){
 }
 
 // level: 'info' (blue note), 'warn' (yellow), 'error' (red).
-function message(text,level='info'){
+function overlayMessage(text,level='info'){
   const box=$('dispersionMessage'); if(!box) return;
   box.textContent=text||''; box.dataset.level=level; box.classList.toggle('hidden',!text);
 }
@@ -69,11 +69,11 @@ const volumeLabel=()=>attenuation() ? 'T' : 'I / max';
 export function overlayValueText(cache,hkl,hw){
   if(!overlayDrawnFor(cache) || !isVolume()) return '';
   try{
-    const V=state.volume, c=planeCoefficients(V.U,V.V)(hkl), be=bracket(V.E,hw);
+    const V=state.volume, c=planeCoefficients(V.U,V.V)(hkl), be=overlayBracket(V.E,hw);
     if(!(c.off<1e-3) || !be) return '';
     const v=volumeAt(c.a,c.b,be.lo,be.t);
     if(!Number.isFinite(v)) return '';
-    if(!attenuation() && v<scale().min) return '';
+    if(!attenuation() && v<overlayScale().min) return '';
     return `${volumeLabel()} = ${v.toPrecision(3)}`;
   }catch(_e){ return ''; }
 }
@@ -101,7 +101,7 @@ function showTRange(min,max){
 
 // Colour scale of the overlay: I min (threshold, >= 0.01) … I max (<= 1),
 // linear or log10.
-function scale(){
+function overlayScale(){
   const read=(id,d)=>{ const v=Number($(id)?.value); return Number.isFinite(v) ? v : d; };
   const min=Math.max(MIN_FLOOR,Math.min(0.9999,read('dispColorMinEntry',MIN_FLOOR)));
   const max=Math.max(min+1e-4,Math.min(1,read('dispColorMaxEntry',1)));
@@ -186,7 +186,7 @@ function stillValid(){
 }
 
 // Physical plane coordinates of h k l = u U + v V (the Constant E map).
-function planeBasis(cache){
+function overlayPlaneBasis(cache){
   const Qu=hklToQ(cache.rl,cache.U), Qv=hklToQ(cache.rl,cache.V);
   const ux=dot(Qu,cache.ex), uy=dot(Qu,cache.ey), vx=dot(Qv,cache.ex), vy=dot(Qv,cache.ey);
   const det=ux*vy-vx*uy;
@@ -206,7 +206,7 @@ function planeCoefficients(U,V){
   };
 }
 // Bracketing index and fraction on a sorted axis (null outside).
-function bracket(axis,x){
+function overlayBracket(axis,x){
   const n=axis.length;
   if(!(x>=axis[0]-1e-9 && x<=axis[n-1]+1e-9)) return null;
   let lo=0, hi=n-1;
@@ -220,7 +220,7 @@ function bracket(axis,x){
 // value instead of stopping one cell short (NaN when no corner has one).
 function volumeAt(a,b,ei,et=0){
   const V=state.volume, nA=V.A.length, nE=V.E.length;
-  const ba=bracket(V.A,a), bb=bracket(V.B,b);
+  const ba=overlayBracket(V.A,a), bb=overlayBracket(V.B,b);
   if(!ba || !bb) return NaN;
   const e1=Math.min(ei+1,nE-1);
   let sum=0, w=0;
@@ -294,7 +294,7 @@ function dispersionGrid(cache,basis,Q){
 // Where each branch crosses ħω: marching squares on E − ħω, each piece
 // coloured by the intensity at its middle.
 function dispersionContourPieces(cache,hw,Q){
-  const basis=planeBasis(cache);
+  const basis=overlayPlaneBasis(cache);
   if(!(Math.abs(basis.det)>1e-12)) return [];
   const g=dispersionGrid(cache,basis,Q);
   if(!g.ok) return [];
@@ -342,10 +342,10 @@ export function insideAnyGrid(polygons,xs,ys){
   return out;
 }
 function convolutionHeatmap(cache,hw,s,bar,region,dark){
-  const V=state.volume, basis=planeBasis(cache), label=volumeLabel();
+  const V=state.volume, basis=overlayPlaneBasis(cache), label=volumeLabel();
   const barOnly=()=>[colorbarTrace(label,bar,s)];
   if(!(Math.abs(basis.det)>1e-12)) return barOnly();
-  const be=bracket(V.E,hw);
+  const be=overlayBracket(V.E,hw);
   if(!be) return barOnly();
   const corners=[[V.A[0],V.B[0]],[V.A.at(-1),V.B[0]],[V.A[0],V.B.at(-1)],[V.A.at(-1),V.B.at(-1)]].map(([a,b])=>basis.xy(a,b));
   // The box of the slice, cut to the box of the region.
@@ -384,7 +384,7 @@ function convolutionHeatmap(cache,hw,s,bar,region,dark){
 // dark: the dark-angle polygons of this ħω (left uncoloured).
 export function constantEOverlayTraces(cache,hw,Q,bar,region,dark=[]){
   if(!overlayDrawnFor(cache)) return [];
-  const s=attenuation() ? tScale() : scale();
+  const s=attenuation() ? tScale() : overlayScale();
   try{
     if(state.kind==='dispersion'){
       const pieces=dispersionContourPieces(cache,hw,Q);
@@ -400,7 +400,7 @@ export function constantEOverlayTraces(cache,hw,Q,bar,region,dark=[]){
 // slice is drawn on that grid, interpolated in ħω, and only where it is 1.
 export function vectorOverlayTraces(cache,samples,bar,accessible=null){
   if(!overlayDrawnFor(cache)) return [];
-  const s=attenuation() ? tScale() : scale(), label=volumeLabel();
+  const s=attenuation() ? tScale() : overlayScale(), label=volumeLabel();
   try{
     if(state.kind==='dispersion'){
       const nB=state.nBranch, pieces=[];
@@ -418,7 +418,7 @@ export function vectorOverlayTraces(cache,samples,bar,accessible=null){
     const ab=samples.map(p=>{ const c=coef(p.hkl); return c.off<1e-3 ? c : null; });
     const hwList=Array.from(cache.hwList||[]), z=[];
     hwList.forEach((hw,row)=>{
-      const be=bracket(V.E,hw), zr=[];
+      const be=overlayBracket(V.E,hw), zr=[];
       ab.forEach((c,col)=>{
         const ok=!!be && !!c && (!accessible || accessible[row]?.[col]===1);
         const v=ok ? volumeAt(c.a,c.b,be.lo,be.t) : NaN;
@@ -437,13 +437,13 @@ export function vectorOverlayTraces(cache,samples,bar,accessible=null){
 // ------------------------------------------------------------- loading --
 function unset(note='',{rerender=true,level='info'}={}){
   state.kind=null; state.name=''; state.interp=null; state.volume=null; state.expected=null; state.gridCache=null;
-  showName(); message(note,level);
+  showName(); overlayMessage(note,level);
   if(rerender) deps.rerender();
 }
-async function loadFile(file){
+async function loadOverlayFile(file){
   if(!file) return;
   let text;
-  try{ text=await file.text(); }catch(err){ message(`${file.name}: ${err.message||err}`,'error'); return; }
+  try{ text=await file.text(); }catch(err){ overlayMessage(`${file.name}: ${err.message||err}`,'error'); return; }
   const head=String(text).split(/\r?\n/).find(l=>l.trim())||'';
   try{
     if(/^\s*#\s*PLANE-TAS convolution:\s*1D/i.test(head)) throw new Error('A 1D cut cannot be shown on the Q-E maps; save a 2D slice.');
@@ -455,7 +455,7 @@ async function loadFile(file){
         volume:v.volume,expected:snapshot()});
       tLimit.min=null; tLimit.max=null;
       showName();
-      message(v.hasSettings ? `Loaded with its settings.${v.notes.length?' '+v.notes.join(' '):''}` : 'No settings in the file: drawn with the current lattice and scattering plane.');
+      overlayMessage(v.hasSettings ? `Loaded with its settings.${v.notes.length?' '+v.notes.join(' '):''}` : 'No settings in the file: drawn with the current lattice and scattering plane.');
       deps.rerender();
       return;
     }
@@ -470,7 +470,7 @@ async function loadFile(file){
       Object.assign(state,{kind:'conv2d',name:file.name,interp:null,nBranch:0,iMax,gridCache:null,
         volume:{A:v.A,B:v.B,E:v.E,I:v.I,U:v.U,V:v.V},expected:snapshot()});
       showName();
-      message(v.settings ? `Loaded with its settings.${notes.length?' '+notes.join(' '):''}` : 'No settings in the file: drawn with the current lattice and scattering plane.');
+      overlayMessage(v.settings ? `Loaded with its settings.${notes.length?' '+notes.join(' '):''}` : 'No settings in the file: drawn with the current lattice and scattering plane.');
     }else{
       const data=parseDispersionTable(text,'block');
       const interp=createDispersionInterpolator(data);
@@ -478,10 +478,10 @@ async function loadFile(file){
       if(!(iMax>0)) throw new Error('The table has no intensity.');
       Object.assign(state,{kind:'dispersion',name:file.name,interp,nBranch:data.nBranch,iMax,volume:null,expected:null,gridCache:null});
       showName();
-      message('');
+      overlayMessage('');
     }
   }catch(err){
-    message(`${file.name}: ${err.message||err}`,'error');
+    overlayMessage(`${file.name}: ${err.message||err}`,'error');
     return;
   }
   deps.rerender();
@@ -498,17 +498,17 @@ export function setOverlayVolume({kind='conv2d',name,volume,settings}){
   const expected=ids.every(id=>Number.isFinite(Number(inst[id]))) ? ids.map(id=>Number(inst[id])) : snapshot();
   const now=snapshot();
   if(!now.every((v,i)=>Number.isFinite(v) && v.toFixed(3)===expected[i].toFixed(3))){
-    message('Not set: calculated with another lattice or plane.','warn');
+    overlayMessage('Not set: calculated with another lattice or plane.','warn');
     return false;
   }
   const atten=kind==='atten2d';
   let iMax=0; for(const x of volume.I) if(Number.isFinite(x) && x>iMax) iMax=x;
-  if(!(iMax>0)){ message(`Not set: the slice has no ${atten ? 'transmission' : 'intensity'}.`,'warn'); return false; }
+  if(!(iMax>0)){ overlayMessage(`Not set: the slice has no ${atten ? 'transmission' : 'intensity'}.`,'warn'); return false; }
   Object.assign(state,{kind:atten ? 'atten2d' : 'conv2d',name:name||`2D slice (${atten ? 'Absorption' : 'Convolution'})`,interp:null,nBranch:0,
     iMax:atten ? 1 : iMax,gridCache:null,
     volume:{A:volume.A,B:volume.B,E:volume.E,I:Float64Array.from(volume.I),U:volume.U,V:volume.V},expected:now});
   if(atten){ tLimit.min=null; tLimit.max=null; }
-  showName(); message(`Set from ${atten ? 'Absorption' : 'Convolution'}.`);
+  showName(); overlayMessage(`Set from ${atten ? 'Absorption' : 'Convolution'}.`);
   deps.rerender();
   return true;
 }
@@ -524,7 +524,7 @@ export function initDispersionOverlay(d){
   deps={...deps,...d};
   const input=$('dispersionFileInput');
   $('dispersionSelectButton')?.addEventListener('click',()=>input?.click());
-  input?.addEventListener('change',()=>{ const f=input.files?.[0]; input.value=''; loadFile(f); });
+  input?.addEventListener('change',()=>{ const f=input.files?.[0]; input.value=''; loadOverlayFile(f); });
   $('dispersionUnsetButton')?.addEventListener('click',()=>unset());
   $('sampleMode')?.addEventListener('change',()=>updateDispersionSection(null));
   // Colour scale: I min (>= 0.01) < I max (<= 1).

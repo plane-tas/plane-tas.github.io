@@ -5,6 +5,7 @@ import {csvNameFromEntry, syncCsvNameTemplate} from '../core/csv-name.js';
 import { MAGNETIC_ION_DATA } from './magnetic-form-factor-data.js';
 import {PLOT_FONTS} from '../core/plot-fonts.js';
 import {downloadText} from '../core/download.js';
+import {$} from '../app/dom-utils.js';
 
 const FOUR_PI=4*Math.PI;
 const ORBITALS='SPDFGHIKLMNOQRTUVWXYZ';
@@ -94,7 +95,6 @@ function displayIon(label){
 }
 
 export function initializeMagneticFormFactorUI(){
-  const $=id=>document.getElementById(id);
   const ion=$('magffIon');
   if(!ion || ion.dataset.initialized==='true') return ()=>{};
   ion.dataset.initialized='true';
@@ -189,9 +189,9 @@ export function initializeMagneticFormFactorUI(){
     info.textContent=String(error?.message||error);
     info.classList.add('error');
   }
-  function clearError(){info.textContent='';info.classList.remove('error');}
-  function render(){
-    clearError();download.disabled=true;
+  function clearFormFactorError(){info.textContent='';info.classList.remove('error');}
+  function renderFormFactor(){
+    clearFormFactorError();download.disabled=true;
     syncIonSearchText();
     try{
       ensureConfigMatchesIon();
@@ -245,7 +245,7 @@ export function initializeMagneticFormFactorUI(){
   }
   // Find Q from an entered f(Q) (which='f') or |f(Q)|² (which='fSquared').
   function setQFromValue(raw,which){
-    clearError();
+    clearFormFactorError();
     const name=which==='f'?'f(Q)':'|f(Q)|²';
     try{
       if(String(raw).trim()==='')throw new Error(`Enter ${name}.`);
@@ -258,10 +258,10 @@ export function initializeMagneticFormFactorUI(){
       const previous=Number(qField.value);
       roots.sort((a,b)=>Math.abs(a-previous)-Math.abs(b-previous));
       qField.value=Number(roots[0].toFixed(4)).toString();
-      render();
+      renderFormFactor();
     }catch(error){setError(error);}
   }
-  ion.addEventListener('change',()=>{syncConfig();render();});
+  ion.addEventListener('change',()=>{syncConfig();renderFormFactor();});
   installIonSearch();
   // Searchable ion field.  Typing filters the list by the start of the ion
   // name ("N" -> Ni, Nb, Nd, Np; "ni2" -> Ni2+), kept in atomic-number order.
@@ -339,12 +339,12 @@ export function initializeMagneticFormFactorUI(){
     const search=$('magffIonSearch');
     if(search && document.activeElement!==search)search.value=displayIon(ion.value);
   }
-  config.addEventListener('change',()=>{syncFreeIonAvailability();render();});
+  config.addEventListener('change',()=>{syncFreeIonAvailability();renderFormFactor();});
   // Switching to Custom keeps the value in use as the starting point.
-  mode.addEventListener('change',()=>{syncFreeIonAvailability();render();});
-  weight.addEventListener('input',render);
-  qField.addEventListener('input',render);
-  qSlider.addEventListener('input',()=>{qField.value=qSlider.value;render();});
+  mode.addEventListener('change',()=>{syncFreeIonAvailability();renderFormFactor();});
+  weight.addEventListener('input',renderFormFactor);
+  qField.addEventListener('input',renderFormFactor);
+  qSlider.addEventListener('input',()=>{qField.value=qSlider.value;renderFormFactor();});
   for(const [field,which] of [[intensityField,'fSquared'],[fField,'f']]){
     if(!field)continue;
     field.addEventListener('change',()=>setQFromValue(field.value,which));
@@ -365,7 +365,7 @@ export function initializeMagneticFormFactorUI(){
     const rows=[...header,'Q_A^-1,f(Q),abs_f(Q)^2',...exportRows.map(row=>row.map(v=>v.toPrecision(12)).join(','))];
     downloadText(rows.join('\n')+'\n',csvNameFromEntry($('magffCsvName'),magffCsvBase()),'text/csv;charset=utf-8');
   });
-  syncConfig();render();
+  syncConfig();renderFormFactor();
   // Restore the selected plot on the first visible frame after a page reload.
   // The Toolbox main tab is often initially hidden while saved UI state loads.
   const panel=$('toolboxPanel'),pane=$('toolboxFormFactorPane');
@@ -373,12 +373,12 @@ export function initializeMagneticFormFactorUI(){
   const redrawOnReveal=()=>{
     if(visibilityRedrawQueued || !panel || panel.classList.contains('hidden') || pane?.classList.contains('hidden'))return;
     visibilityRedrawQueued=true;
-    requestAnimationFrame(()=>{visibilityRedrawQueued=false;render();});
+    requestAnimationFrame(()=>{visibilityRedrawQueued=false;renderFormFactor();});
   };
   if(panel && pane){
     const observer=new MutationObserver(redrawOnReveal);
     observer.observe(panel,{attributes:true,attributeFilter:['class']});
     observer.observe(pane,{attributes:true,attributeFilter:['class']});
   }
-  return render;
+  return renderFormFactor;
 }

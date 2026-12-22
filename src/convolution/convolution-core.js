@@ -12,7 +12,7 @@
 // function is integrated over E exactly:
 //   I(Q0, E0) = < sum_b I_b f(E_b) N(E_b - E0; mu(dQ), sigma_E^2) >_dQ .
 // The same random numbers are used for every point (smooth scans and maps).
-import {inverse, matvec, cross, normalize} from '../core/matrix.js';
+import {inverse, matvec, cross, unitVector} from '../core/matrix.js';
 
 const KB_MEV_PER_K=0.08617333262;
 const TWO_PI=2*Math.PI;
@@ -276,7 +276,7 @@ function localFrame(hkl0,res,opts){
   const sigInt=(Number(opts.intrinsicFwhm)||0)/2.354820045;
   const varE=1/mEE+sigInt*sigInt;
   const q0=matvec(UB,hkl0).map(x=>TWO_PI*x);
-  const eX=normalize([q0[0],q0[1],0]), eZ=[0,0,1], eY=cross(eZ,eX);
+  const eX=unitVector([q0[0],q0[1],0]), eZ=[0,0,1], eY=cross(eZ,eX);
   const UBinv=res.UBinv || inverse(UB);
   const col=[eX,eY,eZ].map(e=>matvec(UBinv,e).map(x=>x/TWO_PI));
   return {L,m,mEE,varE,col};

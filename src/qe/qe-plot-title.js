@@ -3,18 +3,18 @@ import {PLOT_FONTS} from '../core/plot-fonts.js';
 // Constant E map, the ħω of the slice (and W for 4-circle), e.g.
 //   "CTAX, Ef = 4.8 meV, ħω = 0.0 meV".
 // The instrument is its name without the facility ("CTAX@HFIR" -> "CTAX").
-const num=v=>String(Number(Number(v).toFixed(3)));
+const titleNumber=v=>String(Number(Number(v).toFixed(3)));
 // ħω of a map slice: one decimal, two for the 0.25 meV steps.
-const hwText=v=>{ const x=Math.round(Number(v)*100)/100; return Math.abs(x*10-Math.round(x*10))<1e-9 ? x.toFixed(1) : x.toFixed(2); };
+const titleHwText=v=>{ const x=Math.round(Number(v)*100)/100; return Math.abs(x*10-Math.round(x*10))<1e-9 ? x.toFixed(1) : x.toFixed(2); };
 export function qeMapTitle({inst,energyMode,Ei,Ef,hw=null,W=null}){
   const parts=[];
   const name=String(inst?.name||'').split('@')[0].trim();
   if(name) parts.push(name);
   const ef=energyMode==='Ef fixed';
   const E=ef ? Ef : Ei;
-  if(Number.isFinite(Number(E)) && E!==null) parts.push(`${ef?'Ef':'Ei'} = ${num(E)} meV`);
-  if(hw!==null && Number.isFinite(Number(hw))) parts.push(`ħω = ${hwText(hw)} meV`);
-  if(W!==null && Number.isFinite(Number(W))) parts.push(`W = ${num(W)}`);
+  if(Number.isFinite(Number(E)) && E!==null) parts.push(`${ef?'Ef':'Ei'} = ${titleNumber(E)} meV`);
+  if(hw!==null && Number.isFinite(Number(hw))) parts.push(`ħω = ${titleHwText(hw)} meV`);
+  if(W!==null && Number.isFinite(Number(W))) parts.push(`W = ${titleNumber(W)}`);
   return parts.join(', ');
 }
 // Title layout shared by the three maps (font as the axis tick labels).

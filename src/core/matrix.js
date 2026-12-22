@@ -6,14 +6,14 @@ export {EPS, dot, norm, cross};
 export function zeros(r, c){ return Array.from({length:r}, ()=>Array(c).fill(0)); }
 export function eye(n){ const A=zeros(n,n); for(let i=0;i<n;i++) A[i][i]=1; return A; }
 export function clone(A){ return A.map(row=>row.slice()); }
-export function transpose(A){
+export function matTranspose(A){
   const r=A.length, c=A[0].length, T=zeros(c,r);
   for(let i=0;i<r;i++) for(let j=0;j<c;j++) T[j][i]=A[i][j];
   return T;
 }
-export function add(A,B){ return A.map((row,i)=>row.map((x,j)=>x+B[i][j])); }
-export function sub(A,B){ return A.map((row,i)=>row.map((x,j)=>x-B[i][j])); }
-export function scale(A,s){ return A.map(row=>row.map(x=>x*s)); }
+export function matAdd(A,B){ return A.map((row,i)=>row.map((x,j)=>x+B[i][j])); }
+export function matSub(A,B){ return A.map((row,i)=>row.map((x,j)=>x-B[i][j])); }
+export function matScale(A,s){ return A.map(row=>row.map(x=>x*s)); }
 export function matmul(A,B){
   const r=A.length, k=A[0].length, c=B[0].length;
   if(B.length!==k) throw new Error(`matmul shape mismatch ${r}x${k} * ${B.length}x${c}`);
@@ -70,7 +70,7 @@ export function logAbsDet(A){
 export function solve(A,b){ return matvec(inverse(A),b); }
 export function submatrix(A, rows, cols){ return rows.map(i=>cols.map(j=>A[i][j])); }
 export function swapRowsCols(A, order){ return order.map(i=>order.map(j=>A[i][j])); }
-export function symmetrize(A){ return scale(add(A,transpose(A)),0.5); }
+export function symmetrize(A){ return matScale(matAdd(A,matTranspose(A)),0.5); }
 export function choleskyPositiveDefinite(A){
   const S=symmetrize(A), n=S.length, L=zeros(n,n);
   for(let i=0;i<n;i++) for(let j=0;j<=i;j++){
@@ -86,7 +86,7 @@ export function det3(A){
        - A[0][1]*(A[1][0]*A[2][2]-A[1][2]*A[2][0])
        + A[0][2]*(A[1][0]*A[2][1]-A[1][1]*A[2][0]);
 }
-export function normalize(v){ return normalizeVector(v,'Cannot normalize zero vector'); }
+export function unitVector(v){ return normalizeVector(v,'Cannot normalize zero vector'); }
 
 export function eigSym2(A){
   const a=A[0][0], b=0.5*(A[0][1]+A[1][0]), d=A[1][1];

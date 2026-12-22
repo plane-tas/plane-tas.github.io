@@ -7,6 +7,7 @@
 // φ (from X towards Y) of the cuboid normal or the cylinder axis are marked.
 // Part of the Resolution tab UI (see ../resolution-ui.js for how the parts are wired).
 import {sampleFrameCoordinates} from '../resolution-core.js';
+import {cross, scale} from '../../core/tas-core.js';
 
 const NS='http://www.w3.org/2000/svg';
 const D2R=Math.PI/180;
@@ -16,11 +17,9 @@ const VIEWS={X:[[1,0,0],[0,0,1]],Y:[[0,1,0],[0,0,1]],Z:[[0,0,1],[0,1,0]],
   '3D':[[Math.cos(22*D2R)*Math.cos(35*D2R),Math.cos(22*D2R)*Math.sin(35*D2R),Math.sin(22*D2R)],[0,0,1]]};
 const AXIS_COLORS={X:'#c0392b',Y:'#2e8b57',Z:'#1f5fa8'};
 
-const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-const scale=(a,s)=>a.map(x=>x*s);
+const dot3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const addv=(...vs)=>[0,1,2].map(i=>vs.reduce((s,v)=>s+v[i],0));
-const normalize=a=>{ const l=Math.hypot(...a); return l>0 ? a.map(x=>x/l) : a; };
+const normalizeOrSame=a=>{ const l=Math.hypot(...a); return l>0 ? a.map(x=>x/l) : a; };
 const fromAngles=(th,ph)=>[Math.sin(th*D2R)*Math.cos(ph*D2R),Math.sin(th*D2R)*Math.sin(ph*D2R),Math.cos(th*D2R)];
 
 export function installSampleOrientation(ctx){
@@ -28,17 +27,17 @@ export function installSampleOrientation(ctx){
   const svg=$('sampleOrientationView');
   if(!svg) return;
   // Camera: right, up and towards the viewer (c), orthonormal, right × up = c.
-  const lookFrom=([c,up0])=>{ const cc=normalize(c), right=normalize(cross(up0,cc)); return {c:cc,right,up:cross(cc,right)}; };
+  const lookFrom=([c,up0])=>{ const cc=normalizeOrSame(c), right=normalizeOrSame(cross(up0,cc)); return {c:cc,right,up:cross(cc,right)}; };
   let cam0=lookFrom(VIEWS['3D']), pending=false;
-  Object.assign(fn,{renderSampleOrientation:()=>{ if(pending) return; pending=true; requestAnimationFrame(()=>{ pending=false; render(); }); }});
+  Object.assign(fn,{renderSampleOrientation:()=>{ if(pending) return; pending=true; requestAnimationFrame(()=>{ pending=false; drawSampleOrientation(); }); }});
 
   const camera=()=>cam0;
   // Rodrigues rotation of v about the unit axis k by ang.
-  const rot=(v,k,ang)=>{ const c=Math.cos(ang), s=Math.sin(ang), kv=cross(k,v), kd=dot(k,v); return [0,1,2].map(i=>v[i]*c+kv[i]*s+k[i]*kd*(1-c)); };
+  const rot=(v,k,ang)=>{ const c=Math.cos(ang), s=Math.sin(ang), kv=cross(k,v), kd=dot3(k,v); return [0,1,2].map(i=>v[i]*c+kv[i]*s+k[i]*kd*(1-c)); };
   const el=(tag,attrs,text)=>{ const e=document.createElementNS(NS,tag); for(const [k,v] of Object.entries(attrs)) e.setAttribute(k,v); if(text!==undefined) e.textContent=text; return e; };
 
-  function render(){
-    const cam=camera(), P=p=>[CX+SCALE*dot(p,cam.right),CY-SCALE*dot(p,cam.up)], depth=p=>dot(p,cam.c);
+  function drawSampleOrientation(){
+    const cam=camera(), P=p=>[CX+SCALE*dot3(p,cam.right),CY-SCALE*dot3(p,cam.up)], depth=p=>dot3(p,cam.c);
     const pts=a=>a.map(p=>P(p).map(x=>x.toFixed(1)).join(',')).join(' ');
     svg.replaceChildren();
     // Shape: sizes from the inputs (cm), the largest half-extent 0.6.
@@ -52,21 +51,21 @@ export function installSampleOrientation(ctx){
       const D=size('sampleDcm',1), L=size('sampleHcm',2), s=0.6/Math.max(D/2,L/2);
       const R=D/2*s, hl=L/2*s;
       const h=Math.abs(axis[0])<0.9 ? [1,0,0] : [0,1,0];
-      const p1=normalize(addv(h,scale(axis,-dot(h,axis)))), p2=cross(axis,p1), N=32;
+      const p1=normalizeOrSame(addv(h,scale(axis,-dot3(h,axis)))), p2=cross(axis,p1), N=32;
       const ring=z=>Array.from({length:N},(_,i)=>{ const t=2*Math.PI*i/N; return addv(scale(p1,R*Math.cos(t)),scale(p2,R*Math.sin(t)),scale(axis,z)); });
       const top=ring(hl), bot=ring(-hl);
-      for(let i=0;i<N;i++){ const j=(i+1)%N; const n=normalize(addv(top[i],top[j],scale(axis,-2*hl))); faces.push({p:[bot[i],bot[j],top[j],top[i]],n,side:true}); }
+      for(let i=0;i<N;i++){ const j=(i+1)%N; const n=normalizeOrSame(addv(top[i],top[j],scale(axis,-2*hl))); faces.push({p:[bot[i],bot[j],top[j],top[i]],n,side:true}); }
       faces.push({p:top,n:axis},{p:bot,n:scale(axis,-1)});
     }else{
       const Wd=size('sampleVcm',2), Hd=size('sampleHcm',2), T=size('sampleUcm',0.5), s=0.6/Math.max(Wd,Hd,T)*2;
       const n=axis, wRaw=cross([0,0,1],n);
       if(Math.hypot(...wRaw)<1e-3) ok=false;
       else{
-        const w=normalize(wRaw), hh=cross(n,w);
+        const w=normalizeOrSame(wRaw), hh=cross(n,w);
         const e=[scale(w,Wd*s/2),scale(hh,Hd*s/2),scale(n,T*s/2)];
         for(let k=0;k<3;k++) for(const sg of [1,-1]){
           const a=e[(k+1)%3], b=e[(k+2)%3], c=scale(e[k],sg);
-          faces.push({p:[addv(c,a,b),addv(c,a,scale(b,-1)),addv(c,scale(a,-1),scale(b,-1)),addv(c,scale(a,-1),b)],n:normalize(c)});
+          faces.push({p:[addv(c,a,b),addv(c,a,scale(b,-1)),addv(c,scale(a,-1),scale(b,-1)),addv(c,scale(a,-1),b)],n:normalizeOrSame(c)});
         }
       }
     }
@@ -74,7 +73,7 @@ export function installSampleOrientation(ctx){
     faces.map(f=>({...f,d:f.p.reduce((s,p)=>s+depth(p),0)/f.p.length})).sort((a,b)=>a.d-b.d).forEach(f=>{
       // The yellow of Accessible Q (the axes keep red, green and blue), the
       // edges in a darker gold.
-      const lit=0.55+0.45*Math.abs(dot(f.n,cam.c)), c=[255,238,170].map(x=>Math.round(x*lit+255*(1-lit)*0.25));
+      const lit=0.55+0.45*Math.abs(dot3(f.n,cam.c)), c=[255,238,170].map(x=>Math.round(x*lit+255*(1-lit)*0.25));
       svg.appendChild(el('polygon',{points:pts(f.p),fill:`rgb(${c})`,'fill-opacity':'0.75',stroke:f.side ? `rgb(${c})` : '#b8961e','stroke-width':f.side ? '0.6' : '1.3','stroke-linejoin':'round'}));
     });
     // Axes X (U), Y, Z (W) and V.
@@ -148,9 +147,9 @@ export function installSampleOrientation(ctx){
     if(d<0.5) return;
     // The shape turns about the screen axis perpendicular to the drag (the
     // camera the other way); renormalized against drift.
-    const axis=normalize(addv(scale(cam0.up,dx),scale(cam0.right,dy))), ang=-d*0.6*D2R;
-    const c=normalize(rot(cam0.c,axis,ang)), up=rot(cam0.up,axis,ang);
-    const right=normalize(cross(up,c));
+    const axis=normalizeOrSame(addv(scale(cam0.up,dx),scale(cam0.right,dy))), ang=-d*0.6*D2R;
+    const c=normalizeOrSame(rot(cam0.c,axis,ang)), up=rot(cam0.up,axis,ang);
+    const right=normalizeOrSame(cross(up,c));
     cam0={c,right,up:cross(c,right)};
     fn.renderSampleOrientation();
   });

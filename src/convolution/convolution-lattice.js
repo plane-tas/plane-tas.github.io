@@ -173,7 +173,7 @@ export function latticeResolution(L,a,b,E){
 export function createEngine(calcResolution){
   let interp=null, tableKey=null, base=null, UBinv=null, lattice=null, integ=null, cfg=null;
   const slim=(r,E)=>r ? {RM:r.RM,UB:r.UB,g:Number.isFinite(r.prefactor) ? r.prefactor/prefactorAt(cfg,E) : NaN} : null;
-  function resolutionAt(hkl,E){
+  function latticeResolutionAt(hkl,E){
     try{
       const r=calcResolution(base.lc,base.rl,base.col,base.mos,base.config,base.approximation,base.focusing,base.geom,
         {h:hkl[0],k:hkl[1],l:hkl[2],hw:E},'ainv');
@@ -191,7 +191,7 @@ export function createEngine(calcResolution){
       if(msg.type==='nodes'){
         // msg.pts: [{hkl,E,size}] (size: also the automatic grid size).
         const out=msg.pts.map(p=>{
-          const r=resolutionAt(p.hkl,p.E);
+          const r=latticeResolutionAt(p.hkl,p.E);
           const n=r && p.size ? autoGridSize(p.hkl,p.E,{...r,UBinv},interp,{budget:Infinity}).n : null;
           return {r,n};
         });
@@ -217,7 +217,7 @@ export function createEngine(calcResolution){
           const qn=Math.hypot(...matvec(lattice.UB,it.hkl))*TWO_PI;
           for(let ie=0;ie<nE;ie++){
             if(!reachable(cfg,qn,E[ie])){ unreachable++; continue; }
-            const r=latticeResolution(lattice,it.a,it.b,E[ie]) || resolutionAt(it.hkl,E[ie]);
+            const r=latticeResolution(lattice,it.a,it.b,E[ie]) || latticeResolutionAt(it.hkl,E[ie]);
             if(!r){ unreachable++; continue; }
             if(!r.UBinv) r.UBinv=UBinv;
             const c=integ.mode==='grid'

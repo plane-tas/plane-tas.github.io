@@ -118,7 +118,7 @@ export function installCorrection(ctx){
   // Texts as in Convolution: a vector "(1,0,0)" (column heads) and points
   // with symbols "(H, 0, 0)", "(ξ+1, −ξ+1, −2)" (axis titles).
   const vecText=v=>`(${v.map(x=>fmtC(Number(Number(x).toFixed(4)),4).replace(/^-/,'−')).join(',')})`;
-  function termsText(pairs){
+  function correctionTermsText(pairs){
     const parts=[]; let c0=0;
     for(const [c,symbol] of pairs){
       if(Math.abs(c)<1e-9) continue;
@@ -129,11 +129,11 @@ export function installCorrection(ctx){
     if(Math.abs(c0)>1e-9 || !parts.length) parts.push({neg:c0<-1e-9,text:fmtC(Math.abs(c0))});
     return parts.map((t,i)=>`${t.neg ? '−' : (i ? '+' : '')}${t.text}`).join('');
   }
-  const pointText=(U,V,su,sv)=>`(${[0,1,2].map(i=>termsText([[U[i],su],[V[i],sv]])).join(', ')})`;
+  const pointText=(U,V,su,sv)=>`(${[0,1,2].map(i=>correctionTermsText([[U[i],su],[V[i],sv]])).join(', ')})`;
   // Names of the plane coordinates (as in Convolution): a takes the name of
   // a component that only U changes, b of one that only V changes; else
   // ξ and η.
-  function planeSymbols(U,V){
+  function correctionPlaneSymbols(U,V){
     const names=['H','K','L'];
     let u=null, v=null;
     for(let i=0;i<3;i++){ if(u===null && Math.abs(U[i])>1e-12 && Math.abs(V[i])<1e-12) u=names[i]; if(v===null && Math.abs(V[i])>1e-12 && Math.abs(U[i])<1e-12) v=names[i]; }
@@ -180,7 +180,7 @@ export function installCorrection(ctx){
   // 5 ħω, scaled to all of them) times the measured time per node, over
   // the threads.  (Counting on every 2nd point gave far too few nodes for a
   // coarse box: neighbouring points share their table nodes.)
-  function estimate2D(){
+  function estimateCorrection2D(){
     const el=$('corrEstimate2D'); if(!el) return null;
     try{
       const P=prepare();
@@ -198,20 +198,20 @@ export function installCorrection(ctx){
     }catch(err){ el.textContent=err?.message||String(err); return null; }
   }
   let estTimer=null;
-  const scheduleEstimate=()=>{ clearTimeout(estTimer); estTimer=setTimeout(()=>{ if(visible()){ estimate2D(); estimate1D(); } },400); };
+  const scheduleEstimate=()=>{ clearTimeout(estTimer); estTimer=setTimeout(()=>{ if(visible()){ estimateCorrection2D(); estimateCorrection1D(); } },400); };
 
-  function getWorkers(){
+  function getCorrectionWorkers(){
     if(state.workers || state.workersBroken || typeof Worker==='undefined') return state.workers;
     try{ state.workers=Array.from({length:workerCount()},()=>new Worker(new URL('../correction-worker.js',import.meta.url),{type:'module'})); }
     catch(_e){ state.workersBroken=true; state.workers=null; }
     return state.workers;
   }
-  function killWorkers(){ state.workers?.forEach(w=>w.terminate()); state.workers=null; }
+  function killCorrectionWorkers(){ state.workers?.forEach(w=>w.terminate()); state.workers=null; }
   // Run the node jobs (short chunks of nodes) on the workers, or on the
   // page.  ctl.stop() ends the run at once: the threads are terminated (a
   // new run starts new ones), not left to finish their chunk.
-  function runJobs(jobs,onDone,isStopped,ctl){
-    const ws=getWorkers();
+  function runCorrectionJobs(jobs,onDone,isStopped,ctl){
+    const ws=getCorrectionWorkers();
     if(!ws){
       return new Promise((resolve,reject)=>{
         let k=0, over=false;
@@ -230,7 +230,7 @@ export function installCorrection(ctx){
     return new Promise((resolve,reject)=>{
       let next=0, pending=0, over=false;
       const end=(f,a)=>{ if(over) return; over=true; f(a); };
-      ctl.stop=()=>{ if(over) return; killWorkers(); end(reject,new Error('Stopped')); };
+      ctl.stop=()=>{ if(over) return; killCorrectionWorkers(); end(reject,new Error('Stopped')); };
       const give=w=>{
         if(over) return;
         if(isStopped()){ ctl.stop(); return; }
@@ -242,27 +242,27 @@ export function installCorrection(ctx){
         w.onmessage=ev=>{
           if(over) return;
           const m=ev.data; pending--;
-          if(m.error){ killWorkers(); end(reject,new Error(m.error)); return; }
-          try{ onDone(m.id,m.values); }catch(err){ killWorkers(); end(reject,err); return; }
+          if(m.error){ killCorrectionWorkers(); end(reject,new Error(m.error)); return; }
+          try{ onDone(m.id,m.values); }catch(err){ killCorrectionWorkers(); end(reject,err); return; }
           give(w);
         };
-        w.onerror=ev=>{ ev.preventDefault?.(); if(over) return; state.workersBroken=true; killWorkers(); end(reject,Object.assign(new Error('The calculation threads could not start.'),{workerFailed:true})); };
+        w.onerror=ev=>{ ev.preventDefault?.(); if(over) return; state.workersBroken=true; killCorrectionWorkers(); end(reject,Object.assign(new Error('The calculation threads could not start.'),{workerFailed:true})); };
       }
       if(!jobs.length){ end(resolve); return; }
       ws.forEach(give);
     });
   }
-  function setRunning(id,on){
+  function setCorrectionRunning(id,on){
     const b=$(id); if(!b) return;
     b.textContent=on ? 'Stop' : 'Calculate';
     b.classList.toggle('convolution-stop',on);
   }
-  function setProgress(id,frac){
+  function setCorrectionProgress(id,frac){
     const el=$(id); if(!el) return;
     const p=Math.max(0,Math.min(100,Math.round(100*frac)));
     el.textContent=`${p} %`; el.style.setProperty('--conv-progress',`${p}%`); el.classList.add('convolution-progress-on');
   }
-  function message(id,text){ const el=$(id); if(!el) return; el.textContent=text; el.classList.remove('convolution-progress-on'); }
+  function correctionMessage(id,text){ const el=$(id); if(!el) return; el.textContent=text; el.classList.remove('convolution-progress-on'); }
 
   // Select CIF/mCIF (next to Input mode, as in Neutron Attenuation): the CIF of
   // the whole page (Sample). A file that cannot be read is said in the
@@ -272,17 +272,17 @@ export function installCorrection(ctx){
     const input=$('corrCifFileInput'), file=input?.files?.[0];
     if(!file) return;
     try{ await selectCifFile?.(file); }
-    catch(err){ message($('corrPane1D')?.hidden===false ? 'corrMessage1D' : 'corrMessage2D',`${file.name}: ${err?.message||err}`); }
+    catch(err){ correctionMessage($('corrPane1D')?.hidden===false ? 'corrMessage1D' : 'corrMessage2D',`${file.name}: ${err?.message||err}`); }
     finally{ if(input) input.value=''; }
   });
 
-  async function calculate2D(){
+  async function calculateCorrection2D(){
     if(state.busy){ state.run++; state.stop2D?.(); return; }
     let P;
-    try{ P=prepare(); }catch(err){ message('corrMessage2D',err?.message||String(err)); return; }
-    const s=estimate2D();
-    if(s!==null && s>MAX_SECONDS){ message('corrMessage2D',`Too long (more than ${MAX_SECONDS/60} min): fewer points or a smaller range.`); return; }
-    const run=++state.run; state.busy=true; setRunning('corrCalculate2D',true); setProgress('corrMessage2D',0);
+    try{ P=prepare(); }catch(err){ correctionMessage('corrMessage2D',err?.message||String(err)); return; }
+    const s=estimateCorrection2D();
+    if(s!==null && s>MAX_SECONDS){ correctionMessage('corrMessage2D',`Too long (more than ${MAX_SECONDS/60} min): fewer points or a smaller range.`); return; }
+    const run=++state.run; state.busy=true; setCorrectionRunning('corrCalculate2D',true); setCorrectionProgress('corrMessage2D',0);
     const nA=P.A.length, nB=P.B.length, nE=P.E.length;
     const I=new Float64Array(nA*nB*nE).fill(NaN);
     // Each ħω is cut into chunks of about 0.25 s, so that the progress
@@ -302,31 +302,31 @@ export function installCorrection(ctx){
       const go=()=>{
         done=0; plans.forEach(s=>{ s.map.clear(); s.got=0; });
         const ctl={}; state.stop2D=()=>ctl.stop?.();
-        return runJobs(jobs,(id,values)=>{
+        return runCorrectionJobs(jobs,(id,values)=>{
           const j=jobs[id], s=plans[j.slice];
           j.nodes.forEach((n,i)=>s.map.set(n,values[i]));
           if(++s.got===s.left){ const a=interpolateSlice(s.plan,s.map); for(let p=0;p<a.length;p++) I[p*nE+j.slice]=a[p]; s.map.clear(); }
-          done+=j.nodes.length; setProgress('corrMessage2D',done/total);
+          done+=j.nodes.length; setCorrectionProgress('corrMessage2D',done/total);
         },()=>state.run!==run,ctl);
       };
       try{ await go(); }catch(err){ if(err.workerFailed) await go(); else throw err; }
       state.vol={A:P.A,B:P.B,E:P.E,I,U:P.U,V:P.V,base:P.base,material:absorptionDescription(),rev:(state.vol?.rev||0)+1,
         settings:snapshot('2D')};
-      setLoaded('2D','');
+      setCorrectionLoaded('2D','');
       state.zlim={min:null,max:null}; state.zInUse=null;
-      message('corrMessage2D','Completed');
-      setupSliders(); drawMaps();
+      correctionMessage('corrMessage2D','Completed');
+      setupCorrectionSliders(); drawCorrectionMaps();
       $('corrDownload2D').disabled=false; $('corrSaveFigure2D').disabled=false; $('corrSetQE2D').disabled=false;
     }catch(err){
-      message('corrMessage2D',err?.message==='Stopped' ? 'Stopped' : (err?.message||String(err)));
+      correctionMessage('corrMessage2D',err?.message==='Stopped' ? 'Stopped' : (err?.message||String(err)));
     }finally{
-      state.busy=false; state.stop2D=null; setRunning('corrCalculate2D',false); calcButtons();
+      state.busy=false; state.stop2D=null; setCorrectionRunning('corrCalculate2D',false); calcButtons();
     }
   }
 
   // --------------------------------------------------------------- maps --
   const nearest=(arr,v)=>{ let k=0; for(let i=1;i<arr.length;i++) if(Math.abs(arr[i]-v)<Math.abs(arr[k]-v)) k=i; return k; };
-  function setupSliders(){
+  function setupCorrectionSliders(){
     const vol=state.vol;
     for(const [key,arr] of [['U',vol.A],['V',vol.B],['E',vol.E]]){
       const s=$(`corrSlider${key}`), input=$(`corrValue${key}`);
@@ -335,7 +335,7 @@ export function installCorrection(ctx){
       s.value=String(Number.isFinite(want) && input.value!=='' ? nearest(arr,want) : Math.floor((arr.length-1)/2));
       input.value=fix(arr[Number(s.value)],4);
     }
-    const sym=planeSymbols(vol.U,vol.V);
+    const sym=correctionPlaneSymbols(vol.U,vol.V);
     $('corrSliderULabel').textContent=sym.u; $('corrSliderVLabel').textContent=sym.v;
     $('corrLineULabel').textContent=sym.u; $('corrLineVLabel').textContent=sym.v;
   }
@@ -368,7 +368,7 @@ export function installCorrection(ctx){
     if(log) lo=Math.max(lo,hi*1e-6);
     return [lo,hi];
   }
-  function showZRange(){
+  function showCorrectionZRange(){
     const log=!!$('corrLog2D')?.checked, def=log ? ['1e-4','1'] : ['0','1'];
     ['min','max'].forEach((end,i)=>{
       const el=$(`corrZ${end}`); if(!el || document.activeElement===el) return;
@@ -376,7 +376,7 @@ export function installCorrection(ctx){
       el.value=v===null || v===undefined || !Number.isFinite(v) || (log && !(v>0)) ? def[i] : String(Number(v.toPrecision(3)));
     });
   }
-  function drawMaps(){
+  function drawCorrectionMaps(){
     const vol=state.vol; if(!vol || !plotly()) return;
     const {A,B,E,I}=vol, nA=A.length, nE=E.length;
     const ia=Number($('corrSliderU').value)||0, ib=Number($('corrSliderV').value)||0, ie=Number($('corrSliderE').value)||0;
@@ -389,7 +389,7 @@ export function installCorrection(ctx){
     const zmax=zmax0>zmin ? zmax0 : (log ? zmin*10 : zmin+Math.max(1e-12,Math.abs(zmin)*1e-6));
     const lo=log ? Math.log10(zmin) : zmin, hi=log ? Math.log10(zmax) : zmax;
     const toC=v=>!Number.isFinite(v) ? null : log ? (v>zmin ? Math.log10(v) : lo) : v;
-    state.zInUse={min:zmin,max:zmax}; showZRange();
+    state.zInUse={min:zmin,max:zmax}; showCorrectionZRange();
     const tick=v=>{ const p=Number(v.toPrecision(3)); return log && p>0 && p<1e-3 ? p.toExponential().replace('e+','e') : String(p); };
     let vals=Array.from({length:5},(_,i)=>lo+(hi-lo)*i/4);
     if(log && hi-lo>=2){ vals=[]; for(let d=Math.ceil(lo-1e-9);d<=hi+1e-9;d++) vals.push(d); }
@@ -397,7 +397,7 @@ export function installCorrection(ctx){
     const heat=(x,y,z,xl,yl,cd=null)=>({type:'heatmap',x,y,z:z.map(r=>r.map(toC)),customdata:cd||z.map(r=>r.map(hoverA)),colorscale:'Viridis',zauto:false,zmin:lo,zmax:hi,
       colorbar:{thickness:14,len:0.9,outlinewidth:0,tickfont:{size:PLOT_FONTS.tick},tickmode:'array',tickvals:vals,ticktext:vals.map(v=>tick(log ? 10**v : v))},
       hovertemplate:`${xl} = %{x:.4f}<br>${yl} = %{y:.3f}%{customdata}<extra></extra>`});
-    const sym=planeSymbols(vol.U,vol.V);
+    const sym=correctionPlaneSymbols(vol.U,vol.V);
     const ins=$('instrument'), name=ins ? [...ins.options].find(o=>o.value===ins.value)?.textContent||'' : '';
     const cfg=vol.base.config, Efix=cfg.energy_mode==='Ei fixed' ? cfg.Ei : cfg.Ef;
     const head=qeMapTitle({inst:{name},energyMode:cfg.energy_mode,Ei:Efix,Ef:Efix});
@@ -488,16 +488,16 @@ export function installCorrection(ctx){
 
   // --------------------------------------------------------------- 1D cut --
   const pointIn=k=>['H','K','L','E'].map(c=>Number(parseNumericValue($(`corr${c}${k}`)?.value)));
-  function line(){
+  function correctionLine(){
     const p0=pointIn(0), p1=pointIn(1), n=Math.round(numIn('corrPoints1D'));
     if([...p0,...p1].some(v=>!Number.isFinite(v))) return {error:'Enter the initial and final H, K, L and ħω.'};
     if(!(n>=2) || n>MAX_1D) return {error:`Points: 2 to ${MAX_1D}.`};
     return {p0,p1,n,pts:Array.from({length:n},(_,i)=>p0.map((v,j)=>v+(p1[j]-v)*i/(n-1)))};
   }
-  function estimate1D(){
+  function estimateCorrection1D(){
     const el=$('corrEstimate1D'); if(!el) return null;
     try{
-      const L=line(); if(L.error) throw new Error(L.error);
+      const L=correctionLine(); if(L.error) throw new Error(L.error);
       const P=prepare1D();
       const s=L.n*benchMs({...P,E:[L.pts[Math.floor(L.n/2)][3]]})/1000;
       el.textContent=`Estimated time: ${timeText(s)}`;
@@ -509,11 +509,11 @@ export function installCorrection(ctx){
     const base=fn.collectResolutionBase();
     return {base,table,G:absorptionGeometry(base.lc,base.rl,base.config,base.geom)};
   }
-  async function calculate1D(){
+  async function calculateCorrection1D(){
     if(state.busy1D){ state.run1D=(state.run1D||0)+1; return; }
     let P, L;
-    try{ P=prepare1D(); L=line(); if(L.error) throw new Error(L.error); }catch(err){ message('corrMessage1D',err?.message||String(err)); return; }
-    const run=state.run1D=(state.run1D||0)+1; state.busy1D=true; setRunning('corrCalculate1D',true); setProgress('corrMessage1D',0);
+    try{ P=prepare1D(); L=correctionLine(); if(L.error) throw new Error(L.error); }catch(err){ correctionMessage('corrMessage1D',err?.message||String(err)); return; }
+    const run=state.run1D=(state.run1D||0)+1; state.busy1D=true; setCorrectionRunning('corrCalculate1D',true); setCorrectionProgress('corrMessage1D',0);
     const rows=[]; let tick=performance.now();
     try{
       for(let i=0;i<L.n;i++){
@@ -523,15 +523,15 @@ export function installCorrection(ctx){
         const muI=Ei>0 ? muAtEnergy(P.table,Ei) : NaN, muF=Ef>0 ? muAtEnergy(P.table,Ef) : NaN;
         const A=a ? pointTransmission(P.G.sample,a.psi,a.tt,P.G.sign,muI,muF) : NaN;
         rows.push({h,k,l,hw,Ei,Ef,tt:a ? a.tt : NaN,muI,muF,A});
-        if(performance.now()-tick>40 || i===L.n-1){ setProgress('corrMessage1D',(i+1)/L.n); await new Promise(r=>setTimeout(r,0)); tick=performance.now(); }
+        if(performance.now()-tick>40 || i===L.n-1){ setCorrectionProgress('corrMessage1D',(i+1)/L.n); await new Promise(r=>setTimeout(r,0)); tick=performance.now(); }
       }
       state.line={rows,L,material:absorptionDescription(),base:P.base,settings:snapshot('1D')};
-      setLoaded('1D','');
-      message('corrMessage1D','Completed');
+      setCorrectionLoaded('1D','');
+      correctionMessage('corrMessage1D','Completed');
       draw1D();
       $('corrDownload1D').disabled=false; $('corrSaveFigure1D').disabled=false;
-    }catch(err){ message('corrMessage1D',err?.message==='Stopped' ? 'Stopped' : (err?.message||String(err))); }
-    finally{ state.busy1D=false; setRunning('corrCalculate1D',false); calcButtons(); }
+    }catch(err){ correctionMessage('corrMessage1D',err?.message==='Stopped' ? 'Stopped' : (err?.message||String(err))); }
+    finally{ state.busy1D=false; setCorrectionRunning('corrCalculate1D',false); calcButtons(); }
   }
   // x of the cut: the variable that changes most (ħω, else H, K or L).
   function lineAxis(L){
@@ -602,7 +602,7 @@ export function installCorrection(ctx){
     }
     return out;
   }
-  function setLoaded(dim,name){
+  function setCorrectionLoaded(dim,name){
     const n=$(`corrLoad${dim}Name`), c=$(`corrLoad${dim}Clear`);
     if(n) n.value=name; if(c) c.disabled=!name;
   }
@@ -626,10 +626,10 @@ export function installCorrection(ctx){
     rows.forEach((r,k)=>{ const v=r[4]==='' || r[4]===undefined ? NaN : Number(r[4]); I[k]=Number.isFinite(v) ? v : NaN; });
     state.vol={A:P.A,B:P.B,E:P.E,I,U:P.U,V:P.V,base:P.base,material:absorptionDescription(),rev:(state.vol?.rev||0)+1,settings:snapshot('2D')};
     state.zlim={min:null,max:null}; state.zInUse=null;
-    setupSliders(); drawMaps();
+    setupCorrectionSliders(); drawCorrectionMaps();
     $('corrDownload2D').disabled=false; $('corrSaveFigure2D').disabled=false; $('corrSetQE2D').disabled=false;
-    setLoaded('2D',name);
-    message('corrMessage2D',notes.length ? notes.join(' ') : 'Loaded');
+    setCorrectionLoaded('2D',name);
+    correctionMessage('corrMessage2D',notes.length ? notes.join(' ') : 'Loaded');
   }
   // Sample › Dispersion/Attenuation: a 2D slice CSV read there.  The
   // settings of the file (instrument, lattice, sample) are put in, as Load
@@ -660,15 +660,15 @@ export function installCorrection(ctx){
     const lines=text.split(/\r?\n/);
     if(!/two_theta_deg.*transmission/i.test(lines.find(l=>/^H,K,L/i.test(l.trim()))||'')) throw new Error('Not an Absorption 1D cut CSV (H, K, L, hw_meV, …, transmission).');
     const notes=applyFileSettings(lines,'1D');
-    const L=line(); if(L.error) throw new Error(L.error);
+    const L=correctionLine(); if(L.error) throw new Error(L.error);
     const num=v=>v==='' || v===undefined ? NaN : Number(v);
     const rows=dataRows(text).map(r=>({h:num(r[0]),k:num(r[1]),l:num(r[2]),hw:num(r[3]),Ei:num(r[4]),Ef:num(r[5]),tt:num(r[6]),muI:num(r[7]),muF:num(r[8]),A:num(r[9])}));
     if(!rows.length) throw new Error('No points in the file.');
     state.line={rows,L:{...L,n:rows.length},material:absorptionDescription(),base:fn.collectResolutionBase(),settings:snapshot('1D')};
     draw1D();
     $('corrDownload1D').disabled=false; $('corrSaveFigure1D').disabled=false;
-    setLoaded('1D',name);
-    message('corrMessage1D',notes.length ? notes.join(' ') : 'Loaded');
+    setCorrectionLoaded('1D',name);
+    correctionMessage('corrMessage1D',notes.length ? notes.join(' ') : 'Loaded');
   }
   for(const dim of ['2D','1D']){
     const file=$(`corrLoad${dim}File`);
@@ -676,13 +676,13 @@ export function installCorrection(ctx){
     file?.addEventListener('change',async()=>{
       const f=file.files?.[0]; file.value=''; if(!f) return;
       try{ const text=await f.text(); (dim==='2D' ? load2D : load1D)(text,f.name); }
-      catch(err){ message(`corrMessage${dim}`,`${f.name}: ${err?.message||err}`); }
+      catch(err){ correctionMessage(`corrMessage${dim}`,`${f.name}: ${err?.message||err}`); }
     });
     // Unset: the loaded result is removed (the settings it put in stay).
     $(`corrLoad${dim}Clear`)?.addEventListener('click',()=>{
       if(dim==='2D'){ state.vol=null; for(const id of ['corrMapEU','corrMapEV','corrMapUV']) if($(id) && plotly()) Plotly.purge($(id)); $('corrDownload2D').disabled=true; $('corrSaveFigure2D').disabled=true; $('corrSetQE2D').disabled=true; }
       else{ state.line=null; if($('corrPlot1D') && plotly()) Plotly.purge($('corrPlot1D')); $('corrDownload1D').disabled=true; $('corrSaveFigure1D').disabled=true; }
-      setLoaded(dim,''); message(`corrMessage${dim}`,'');
+      setCorrectionLoaded(dim,''); correctionMessage(`corrMessage${dim}`,'');
     });
   }
 
@@ -707,35 +707,35 @@ export function installCorrection(ctx){
   document.addEventListener('click',e=>{ if(e.target?.closest?.('.tab-button,#tabResolution')) requestAnimationFrame(fitAndResize); });
   for(const b of document.querySelectorAll('[data-corr-tab]')) b.addEventListener('click',()=>showTab(b.dataset.corrTab));
   { let t='2d'; try{ t=localStorage.getItem('plane-tas-correction-tab')||'2d'; }catch(_e){} showTab(t==='1d' ? '1d' : '2d'); }
-  $('corrCalculate2D')?.addEventListener('click',calculate2D);
-  $('corrCalculate1D')?.addEventListener('click',calculate1D);
+  $('corrCalculate2D')?.addEventListener('click',calculateCorrection2D);
+  $('corrCalculate1D')?.addEventListener('click',calculateCorrection1D);
   $('corrDownload2D')?.addEventListener('click',download2D);
   $('corrDownload1D')?.addEventListener('click',download1D);
   $('corrSaveFigure2D')?.addEventListener('click',()=>saveFigure(['corrMapEU','corrMapEV','corrMapUV'],'corrCsvName2D',autoName('2d')));
   $('corrSaveFigure1D')?.addEventListener('click',()=>saveFigure(['corrPlot1D'],'corrCsvName1D',autoName('1d')));
-  $('corrLog2D')?.addEventListener('change',()=>{ state.zInUse=null; showZRange(); drawMaps(); });
-  for(const id of ['corrLineU','corrLineV','corrLineE']) $(id)?.addEventListener('change',drawMaps);
+  $('corrLog2D')?.addEventListener('change',()=>{ state.zInUse=null; showCorrectionZRange(); drawCorrectionMaps(); });
+  for(const id of ['corrLineU','corrLineV','corrLineE']) $(id)?.addEventListener('change',drawCorrectionMaps);
   $('corrLog1D')?.addEventListener('change',draw1D);
   // Colour scale: a value typed sets that end (empty: automatic); the boxes
   // show the range in use (as in Convolution).
   for(const end of ['min','max']){
     const el=$(`corrZ${end}`); if(!el) continue;
-    const apply=()=>{ const v=Number.parseFloat(el.value); state.zlim[end]=el.value.trim()==='' || !Number.isFinite(v) ? null : v; drawMaps(); };
+    const apply=()=>{ const v=Number.parseFloat(el.value); state.zlim[end]=el.value.trim()==='' || !Number.isFinite(v) ? null : v; drawCorrectionMaps(); };
     el.addEventListener('change',apply);
     el.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); apply(); el.blur(); } });
-    el.addEventListener('blur',()=>{ if(el.value.trim()==='') showZRange(); });
+    el.addEventListener('blur',()=>{ if(el.value.trim()==='') showCorrectionZRange(); });
     applyWhileTyping(el,apply,{allowEmpty:true});
   }
   for(const key of ['U','V','E']){
     $(`corrSlider${key}`)?.addEventListener('input',()=>{
       if(!state.vol) return;
       const arr=key==='U' ? state.vol.A : key==='V' ? state.vol.B : state.vol.E;
-      $(`corrValue${key}`).value=fix(arr[Number($(`corrSlider${key}`).value)],4); drawMaps();
+      $(`corrValue${key}`).value=fix(arr[Number($(`corrSlider${key}`).value)],4); drawCorrectionMaps();
     });
     $(`corrValue${key}`)?.addEventListener('change',()=>{
       if(!state.vol) return;
       const arr=key==='U' ? state.vol.A : key==='V' ? state.vol.B : state.vol.E, k=nearest(arr,Number($(`corrValue${key}`).value));
-      $(`corrSlider${key}`).value=String(k); $(`corrValue${key}`).value=fix(arr[k],4); drawMaps();
+      $(`corrSlider${key}`).value=String(k); $(`corrValue${key}`).value=fix(arr[k],4); drawCorrectionMaps();
     });
   }
   // Column heads of the box follow U and V.
